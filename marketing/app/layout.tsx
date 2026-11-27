@@ -5,11 +5,42 @@ import "@fontsource/lato/400.css";
 import "@fontsource/lato/700.css";
 import "@fontsource-variable/geist-mono";
 import { CSSProperties } from "react";
-import "leaflet/dist/leaflet.css";
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL;
+const DESCRIPTION =
+  "Verified Properties is a real estate platform for buying, selling and managing property in Nigeria.";
 
 export const metadata: Metadata = {
-  title: "Verified Properties",
-  description: "Properties unlimited",
+  metadataBase: SITE_URL ? new URL(SITE_URL) : undefined,
+  title: {
+    default: "Verified Properties",
+    template: "%s | Verified Properties",
+  },
+  description: DESCRIPTION,
+  applicationName: "Verified Properties",
+  alternates: { canonical: "/" },
+  robots: { index: true, follow: true },
+  openGraph: {
+    type: "website",
+    siteName: "Verified Properties",
+    locale: "en_NG",
+    title: "Verified Properties",
+    description: DESCRIPTION,
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Verified Properties",
+    description: DESCRIPTION,
+  },
+};
+
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "Verified Properties",
+  url: SITE_URL,
+  description: DESCRIPTION,
 };
 
 export default function RootLayout({
@@ -19,7 +50,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="en-NG"
       className="h-full antialiased"
       style={
         {
@@ -30,6 +61,12 @@ export default function RootLayout({
       }
     >
       <body className="min-h-full flex flex-col antialiased selection:bg-primary/20">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(organizationJsonLd),
+          }}
+        />
         {children}
       </body>
     </html>

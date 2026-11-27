@@ -117,7 +117,7 @@ export function AiCallCard({
   };
 
   if (!loaded || CHANNEL !== "browser" || !row) return null;
-  if (row.status === "completed" || row.status === "failed") return null;
+  // if (row.status === "completed" || row.status === "failed") return null;
 
   let body: React.ReactNode;
   if (row.status === "skipped") {
@@ -176,7 +176,11 @@ export function AiCallCard({
           )}
         >
           <LuPhoneCall className="h-4 w-4" />
-          {phase === "connecting" ? "Connecting..." : "Start AI call"}
+          {phase === "connecting"
+            ? "Connecting..."
+            : row.status === "completed" || row.status === "failed"
+              ? "Call again"
+              : "Start AI call"}{" "}
         </button>
       </div>
     );

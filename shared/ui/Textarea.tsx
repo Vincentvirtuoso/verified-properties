@@ -32,6 +32,7 @@ interface TextareaProps extends Omit<
   autoResize?: boolean;
   disabled?: boolean;
   className?: string;
+  textareaClassname?: string;
 }
 
 const LINE_HEIGHT_REM = 1.625;
@@ -58,6 +59,7 @@ export function Textarea({
   autoResize = true,
   disabled = false,
   className,
+  textareaClassname,
   style,
   ...props
 }: TextareaProps) {
@@ -148,6 +150,7 @@ export function Textarea({
             "text-sm text-foreground placeholder:text-muted",
             "focus:outline-none",
             "disabled:cursor-not-allowed",
+            textareaClassname,
           )}
           style={{ ...baseStyle, ...style }}
           {...props}

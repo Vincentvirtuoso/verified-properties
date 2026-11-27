@@ -1,9 +1,14 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { AIPlans } from "@/components/billing/AIPlans";
+import {
+  AIPlansPage,
+  type AgentPreview,
+  type ListingPreview,
+} from "@/components/billing/AIPlansPage";
 import { RequireAgent } from "@/components/access/RouteGates";
+import { loadAgentDetails, loadAgentListings } from "@/lib/ai-plans-data";
 
 export default function AgentAIPlansPage() {
   return (
@@ -17,11 +22,35 @@ export default function AgentAIPlansPage() {
 
 function AgentAIPlans() {
   const { user, authLoading } = useAuth();
+  const agentId = user?._id;
+
+  const [loaded, setLoaded] = useState<{
+    listings: ListingPreview[];
+    agent: AgentPreview;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!agentId) return;
+    let cancelled = false;
+    loadAgentDetails(agentId)
+      .then(async ({ companyIds, agent }) => {
+        const listings = await loadAgentListings(agentId, companyIds);
+        if (!cancelled) setLoaded({ listings, agent });
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded({ listings: [], agent: undefined as never });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [agentId]);
+
   if (authLoading || !user) return null;
 
   return (
     <div className="p-4 sm:p-6">
-      <AIPlans
+      <AIPlansPage
+        key={loaded ? "loaded" : "loading"}
         ownerType="agent"
         ownerId={user._id}
         canManage
@@ -30,6 +59,8 @@ function AgentAIPlans() {
           { href: "/dashboard", label: "Dashboard" },
           { label: "AI calling plans" },
         ]}
+        listings={loaded?.listings}
+        agent={loaded?.agent}
       />
     </div>
   );

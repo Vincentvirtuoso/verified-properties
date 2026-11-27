@@ -12,8 +12,17 @@ import { CSSProperties } from "react";
 import "leaflet/dist/leaflet.css";
 
 export const metadata: Metadata = {
-  title: "Verified Properties",
-  description: "Properties unlimited",
+  metadataBase: process.env.NEXT_PUBLIC_SITE_URL
+    ? new URL(process.env.NEXT_PUBLIC_SITE_URL)
+    : undefined,
+  title: {
+    default: "Verified Properties",
+    template: "%s | Verified Properties",
+  },
+  applicationName: "Verified Properties",
+  description:
+    "Sign in to manage your properties, enquiries and requests on Verified Properties.",
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({

@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AccessToken } from "npm:livekit-server-sdk@2";
 import { RoomAgentDispatch, RoomConfiguration } from "npm:@livekit/protocol";
+import { AI_TIERS, callsAllowed, type TierKey } from "../_shared/ai-tiers.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,45 +59,135 @@ Deno.serve(async (req) => {
     return json({ error: "not_found" }, 404);
   }
 
-  // The slug comes from the database, never from the request.
+  // The slug and owner come from the database, never from the request.
   const { data: listing } = await admin
     .from("properties")
-    .select("slug")
+    .select("slug, owner_type, owner_id")
     .eq("id", inquiry.listing_id)
     .maybeSingle();
   if (!listing?.slug) return json({ error: "listing_unavailable" }, 409);
+  if (!listing.owner_id || !listing.owner_type) {
+    return json({ error: "calls_not_included" }, 403);
+  }
 
-  // Claim the call: only one request can move pending -> in_progress.
-  const roomName = `enquiry-${enquiryId}`;
-  const now = new Date().toISOString();
-  const { data: claimed } = await admin
+  const nowIso = new Date().toISOString();
+
+  // Expire calls that never finished (worker crash, closed tab).
+  await admin
     .from("enquiry_calls")
-    .update({
-      status: "in_progress",
-      channel: "browser",
-      room_name: roomName,
-      started_at: now,
-      updated_at: now,
-    })
+    .update({ status: "failed", updated_at: nowIso })
+    .eq("inquiry_id", enquiryId)
+    .eq("status", "in_progress")
+    .lt("started_at", new Date(Date.now() - 10 * 60_000).toISOString());
+
+  // Refuse enquiries that were skipped, or that already have a call running.
+  const { data: skipped } = await admin
+    .from("enquiry_calls")
+    .select("skip_reason")
+    .eq("inquiry_id", enquiryId)
+    .eq("status", "skipped")
+    .maybeSingle();
+  if (skipped) {
+    return json(
+      {
+        error: "not_available",
+        status: "skipped",
+        skip_reason: skipped.skip_reason ?? null,
+      },
+      409,
+    );
+  }
+
+  const { count: openHere } = await admin
+    .from("enquiry_calls")
+    .select("id", { count: "exact", head: true })
+    .eq("inquiry_id", enquiryId)
+    .eq("status", "in_progress");
+  if ((openHere ?? 0) > 0) {
+    return json(
+      { error: "not_available", status: "in_progress", skip_reason: null },
+      409,
+    );
+  }
+
+  // The owner's plan sets the limits.
+  const owner = { owner_type: listing.owner_type, owner_id: listing.owner_id };
+  const { data: sub } = await admin
+    .from("ai_subscriptions")
+    .select("tier, status, current_period_end, grace_until")
+    .eq("owner_type", owner.owner_type)
+    .eq("owner_id", owner.owner_id)
+    .maybeSingle();
+
+  const plan =
+    sub && Object.hasOwn(AI_TIERS, sub.tier)
+      ? AI_TIERS[sub.tier as TierKey]
+      : null;
+  if (!plan || !sub?.current_period_end || !callsAllowed(sub)) {
+    return json({ error: "calls_not_included" }, 403);
+  }
+
+  // Minutes used in the current billing period, from completed calls.
+  const periodEnd = new Date(sub.current_period_end);
+  const periodStart = new Date(periodEnd);
+  periodStart.setMonth(periodStart.getMonth() - 1);
+
+  const { data: done } = await admin
+    .from("enquiry_calls")
+    .select("duration_seconds")
+    .eq("owner_type", owner.owner_type)
+    .eq("owner_id", owner.owner_id)
+    .eq("status", "completed")
+    .gte("started_at", periodStart.toISOString());
+
+  const usedSeconds = (done ?? []).reduce(
+    (sum, r) => sum + (r.duration_seconds ?? 0),
+    0,
+  );
+  const remainingSeconds = plan.minutes * 60 - usedSeconds;
+  if (remainingSeconds <= 0) {
+    return json({ error: "minutes_exhausted" }, 409);
+  }
+
+  // Simultaneous calls across the owner.
+  const { count: liveCalls } = await admin
+    .from("enquiry_calls")
+    .select("id", { count: "exact", head: true })
+    .eq("owner_type", owner.owner_type)
+    .eq("owner_id", owner.owner_id)
+    .eq("status", "in_progress");
+  if ((liveCalls ?? 0) >= plan.simultaneous) {
+    return json({ error: "busy" }, 409);
+  }
+
+  // Claim the first call on the pending row, or insert a new attempt.
+  const roomName = `enquiry-${enquiryId}-${crypto.randomUUID()}`;
+  const fields = {
+    status: "in_progress",
+    channel: "browser",
+    room_name: roomName,
+    started_at: nowIso,
+    updated_at: nowIso,
+    ...owner,
+  };
+
+  const { data: claimedRow } = await admin
+    .from("enquiry_calls")
+    .update(fields)
     .eq("inquiry_id", enquiryId)
     .eq("status", "pending")
     .select("id")
     .maybeSingle();
 
-  if (!claimed) {
-    const { data: current } = await admin
+  let attemptId = claimedRow?.id;
+  if (!attemptId) {
+    const { data: inserted, error: insertError } = await admin
       .from("enquiry_calls")
-      .select("status, skip_reason")
-      .eq("inquiry_id", enquiryId)
-      .maybeSingle();
-    return json(
-      {
-        error: "not_available",
-        status: current?.status ?? null,
-        skip_reason: current?.skip_reason ?? null,
-      },
-      409,
-    );
+      .insert({ inquiry_id: enquiryId, ...fields })
+      .select("id")
+      .single();
+    if (insertError || !inserted) return json({ error: "start_failed" }, 502);
+    attemptId = inserted.id;
   }
 
   try {
@@ -120,7 +211,8 @@ Deno.serve(async (req) => {
           metadata: JSON.stringify({
             slug: listing.slug,
             inquiry_id: enquiryId,
-            call_id: claimed.id,
+            call_id: attemptId,
+            max_seconds: remainingSeconds,
           }),
         }),
       ],
@@ -128,18 +220,11 @@ Deno.serve(async (req) => {
     return json({ url: lkUrl, token: await at.toJwt(), room: roomName });
   } catch (e) {
     console.error("start-enquiry-call failed", e);
-    // Put the call back so the buyer can try again.
+    // Keep the attempt in the history, marked failed.
     await admin
       .from("enquiry_calls")
-      .update({
-        status: "pending",
-        channel: null,
-        room_name: null,
-        started_at: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("inquiry_id", enquiryId)
-      .eq("status", "in_progress");
+      .update({ status: "failed", updated_at: new Date().toISOString() })
+      .eq("id", attemptId);
     return json({ error: "start_failed" }, 502);
   }
 });

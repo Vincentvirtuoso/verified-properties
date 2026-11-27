@@ -9,7 +9,7 @@ from google import genai
 load_dotenv()
 client = genai.Client(
     api_key=os.environ["GEMINI_API_KEY"],
-    http_options={"api_version": os.getenv("GEMINI_API_VERSION", "v1beta")},
+    http_options={"api_version": os.getenv("GEMINI_API_VERSION", "v1alpha")},
 )
 
 

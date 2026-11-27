@@ -111,6 +111,24 @@ export function RequireAgent({ children }: { children: ReactNode }) {
 
   if (isLoading || !user) return <Loading label="Checking access" />;
 
+  const isCompanyLocked = user.activeRole === Role.Company;
+
+  if (isCompanyLocked) {
+    return (
+      <Denied
+        title="This is the agent space"
+        body="You're signed in to your company account, so you list through your company. Head to your company's listings to manage them."
+      >
+        <Link href="/company/listings" className={PRIMARY}>
+          Go to company listings
+        </Link>
+        <Link href="/dashboard" className={SECONDARY}>
+          Back to dashboard
+        </Link>
+      </Denied>
+    );
+  }
+
   if (!hasAgentRole(user)) {
     const canBecomeAgent =
       user.roles.includes(Role.Viewer) && !user.roles.includes(Role.Company);

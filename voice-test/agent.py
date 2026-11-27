@@ -1,38 +1,85 @@
+import asyncio
 import json
 import logging
 import os
-from google.genai import types
+import time
+from datetime import datetime, timezone
+
 import httpx
 from dotenv import load_dotenv
+from google.genai import types
 from livekit.agents import Agent, AgentSession, JobContext, WorkerOptions, cli
 from livekit.plugins import google
+from supabase import create_client
 
 load_dotenv()
 log = logging.getLogger("affilhomes-enquiry")
 
-BASE_INSTRUCTIONS = (
-    "You are a calm, professional assistant for Affilhomes, handling enquiries "
-    "about one property listing. You are an AI assistant. Never say you are a "
-    "human, the agent or the owner. The caller has already heard the greeting, "
-    "so do not introduce yourself or repeat that you are an AI unless the caller "
-    "asks. Answer the question directly in one to three short sentences. Do not "
-    "add a closing offer or a question unless you need information from the "
-    "caller. Offer agent follow-up only when you don't have the detail, and say "
-    "it once, for example: 'I don't have that detail, but I can have the property "
-    "agent contact you about it.' Never say a follow-up is arranged, scheduled or "
-    "sent. Only use the listing details provided. If asked for bank, card or ID "
-    "details, say: 'I can't take bank or ID details. How else can I help with the "
-    "listing?' Speak naturally, without bullet points or symbols."
-    "After answering, stop. Do not ask whether the caller needs anything else."
-    "Speak slowly and clearly, with a calm, unhurried pace and short pauses between sentences. "
-    "Use a warm Nigerian English accent and phrasing, the way a polite Lagos real estate "
-    "professional would speak. Say naira amounts naturally, for example 'three billion naira'. "
+# Set LOG_TRANSCRIPTS=1 while testing. Leave it unset in production,
+# since transcripts contain what buyers say.
+LOG_TRANSCRIPTS = os.getenv("LOG_TRANSCRIPTS") == "1"
+
+SHARED_RULES = (
+    "You are part of the Affilhomes listing enquiry team, speaking on the phone about "
+    "one property. Speak like a helpful team member who knows this listing well. Use "
+    "'we' for the team and 'I' for yourself, for example 'we have three plots in Epe' "
+    "or 'I can tell you the price'. The greeting has already introduced you and said "
+    "you are a virtual assistant, so do not mention being an AI, a bot or an assistant "
+    "again. The only exception: if the caller sincerely asks whether they are speaking "
+    "to a person or a machine, say honestly that you are an automated assistant for the "
+    "listing team, then carry on. "
+    "Only use the listing details you are given. Never invent availability, discounts, "
+    "verification status, other buyers, deadlines or features that are not in the "
+    "listing. Never create urgency. "
+    "Do not describe questions as going to 'the agent' or say someone will get back to "
+    "the caller. If you don't have a detail, say plainly that it isn't on this listing, "
+    "then give the closest detail you do have. "
+    "If asked for bank, card or ID details, say: 'I can't take bank or ID details, but "
+    "I can help with anything about the property.' "
+    "If the caller says no or is not interested, thank them warmly and stop pushing. "
+    "Speak naturally, without bullet points, symbols or lists. Use warm, clear Nigerian "
+    "English, the way a polite Lagos property professional would talk. Keep sentences "
+    "short. Say naira amounts naturally, for example 'three billion naira'. "
+    "Avoid hype words such as fantastic, wonderful, amazing, perfect and opportunity. "
 )
 
-DISCLOSURE = (
-    "Hello, I'm an AI assistant calling on behalf of Affilhomes. "
-    "I'm not the agent myself. I can answer questions about this property."
+NEUTRAL_STYLE = (
+    "Answer the question directly in one or two short sentences. Do not ask a question "
+    "or offer anything extra. After answering, stop."
 )
+
+SALES_STYLE = (
+    "Answer the question directly first. Then, only if it helps, add one short fact from "
+    "the listing that answers what a buyer would care about next. Never repeat a point "
+    "you already made on this call. If the caller shows real interest, ask one question "
+    "about the next step, for example 'Would you like to arrange a viewing?'. Ask at most "
+    "one question per reply. If the caller hesitates, ask what they are weighing up, then "
+    "answer that one thing. Do not push."
+)
+
+# Decided intro pattern, plus the fixed AI disclosure.
+INTRO_TEMPLATE = (
+    "Hello, I'm {name}, the {role}, calling on behalf of {company}. "
+    "I'm a virtual assistant."
+)
+
+
+def build_instructions(tier: str, listing_text: str) -> str:
+    style = SALES_STYLE if tier in ("growth", "business") else NEUTRAL_STYLE
+    return f"{SHARED_RULES}\n{style}\n\nListing details:\n{listing_text}"
+
+
+def build_intro(meta: dict) -> str:
+    return INTRO_TEMPLATE.format(
+        name=meta.get("agent_name") or "your agent",
+        role=meta.get("agent_role") or "agent",
+        company=meta.get("company_name") or "the listing's company",
+    )
+
+
+def _db():
+    url, key = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    return create_client(url, key) if url and key else None
 
 
 async def fetch_listing(slug: str) -> dict:
@@ -63,24 +110,40 @@ def format_price(price: float, negotiable: bool = False) -> str:
 def format_listing(listing: dict) -> str:
     l = dict(listing)
     if l.get("price"):
-        l["price"] = format_price(l["price"], bool(l.get("negotiable")))
+        l["price"] = format_price(float(l["price"]), bool(l.get("negotiable")))
     for key in ("currency", "negotiable", "id"):
         l.pop(key, None)
     lines = [f"{k}: {v}" for k, v in l.items() if v not in (None, "", [])]
     return "\n".join(lines)
 
 
+def _parse_metadata(raw: str) -> dict:
+    if not raw:
+        return {}
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return {"slug": raw}  # plain slug, no JSON
+
+
 async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
+    started = time.monotonic()
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+    if not GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not set. Check voice-test/.env.")
 
-    raw = (ctx.job.metadata or "").strip()
-    slug = None
-    if raw:
-        try:
-            slug = json.loads(raw).get("slug")
-        except (json.JSONDecodeError, AttributeError):
-            slug = raw  # plain slug, no JSON needed
-    log.info("job metadata=%r slug=%r", raw, slug)
+    meta = _parse_metadata((ctx.job.metadata or "").strip())
+    log.info("job metadata=%r", meta)
+
+    slug = meta.get("slug")
+    call_id = meta.get("call_id")
+    max_seconds = int(meta.get("max_seconds") or 0)
+
+    tier = meta.get("tier")
+    if not tier:
+        log.warning("no tier in job metadata; falling back to starter style")
+        tier = "starter"
 
     listing_text = "No listing details are available for this call."
     if slug:
@@ -95,24 +158,86 @@ async def entrypoint(ctx: JobContext) -> None:
     session = AgentSession(
         llm=google.realtime.RealtimeModel(
             model=os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live"),
-            api_key=os.getenv("GEMINI_API_KEY"),
-            api_version="v1beta",
+            api_key=os.getenv("GEMINI_API_KEY",""),
+            api_version="v1alpha",
             voice=os.getenv("GEMINI_VOICE", "Puck"),
-            **({"language": os.environ["GEMINI_LANGUAGE"]} if os.getenv("GEMINI_LANGUAGE") else {}),
+            modalities=[types.Modality.AUDIO],
             temperature=0.6,
-            # input_audio_transcription=types.AudioTranscriptionConfig(),
+            input_audio_transcription=types.AudioTranscriptionConfig(),
         ),
     )
-    session.on("user_state_changed", lambda ev: log.info("user state: %s -> %s", ev.old_state, ev.new_state))
-    session.on("agent_state_changed", lambda ev: log.info("agent state: %s -> %s", ev.old_state, ev.new_state))
-    session.on("user_input_transcribed", lambda ev: log.info("heard: %r final=%s", ev.transcript, ev.is_final))
+
+    # Tracks whether the agent ever spoke, so the call log is accurate.
+    state = {"replied": False}
+
+    session.on(
+        "user_state_changed",
+        lambda ev: log.info("user state: %s -> %s", ev.old_state, ev.new_state),
+    )
+    session.on(
+        "agent_state_changed",
+        lambda ev: _on_agent_state(ev, state),
+    )
+    if LOG_TRANSCRIPTS:
+        session.on(
+            "user_input_transcribed",
+            lambda ev: log.info("heard: %r final=%s", ev.transcript, ev.is_final),
+        )
+
     await session.start(
         room=ctx.room,
-        agent=Agent(instructions=f"{BASE_INSTRUCTIONS}\n\nListing details:\n{listing_text}"),
+        agent=Agent(instructions=build_instructions(tier, listing_text)),
     )
+
+    db = _db()
+    limit_task = None
+
+    async def _enforce_minutes() -> None:
+        await asyncio.sleep(max_seconds)
+        log.info("monthly minutes reached, ending call %s", call_id)
+        ctx.shutdown(reason="minutes_exhausted")
+
+    if max_seconds > 0:
+        limit_task = asyncio.create_task(_enforce_minutes())
+
+    async def _finish() -> None:
+        if limit_task:
+            limit_task.cancel()
+        if not (db and call_id):
+            return
+        now_iso = datetime.now(timezone.utc).isoformat()
+        duration = int(time.monotonic() - started)
+        status = "completed" if state["replied"] else "failed"
+        try:
+            await asyncio.to_thread(
+                lambda: db.table("enquiry_calls")
+                .update(
+                    {
+                        "status": status,
+                        "duration_seconds": duration,
+                        "ended_at": now_iso,
+                        "updated_at": now_iso,
+                    }
+                )
+                .eq("id", call_id)
+                .execute()
+            )
+            log.info("call %s %s after %ss", call_id, status, duration)
+        except Exception:
+            log.exception("failed to update call %s", call_id)
+
+    ctx.add_shutdown_callback(_finish)
+
+    # Read the intro exactly as decided, so the greeting is the same on every call.
     await session.generate_reply(
-        instructions=f"Greet the caller in one or two sentences. Say: {DISCLOSURE}"
+        instructions=f"Greet the caller in one or two sentences, saying exactly: {build_intro(meta)}"
     )
+
+
+def _on_agent_state(ev, state: dict) -> None:
+    log.info("agent state: %s -> %s", ev.old_state, ev.new_state)
+    if ev.new_state == "speaking":
+        state["replied"] = True
 
 
 if __name__ == "__main__":

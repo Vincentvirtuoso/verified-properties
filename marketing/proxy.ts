@@ -1,69 +1,80 @@
+import { createServerClient } from "@supabase/ssr";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { updateSession } from "@affilhomes/shared/supabase/middleware";
 
-const PROTECTED_ROUTES = [
-  "/dashboard",
-  "/company",
-  "/list-property",
-  "/profile",
-  "/complete-registration",
-  "/welcome",
-  "/add-role",
-  "/my-listings",
-  "/enquiries",
-  "/saved-properties",
-  "/verification",
-];
+const MARKETING_COOKIE_NAME = "sb-marketing-auth-token";
 
-const AUTH_ROUTES = ["/login", "/register", "/forgot-password"];
+const PROTECTED_PREFIXES = ["/partners", "/strategy"];
 
-function matches(pathname: string, routes: string[]): boolean {
-  return routes.some(
-    (route) => pathname === route || pathname.startsWith(`${route}/`),
+function isProtected(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(p + "/"),
   );
 }
 
-function safeCallback(value: string | null): string | null {
-  if (!value) return null;
-  if (!value.startsWith("/") || value.startsWith("//")) return null;
-  return value;
+type UserResult = { user: User | null; unavailable: boolean };
+
+async function getUserSafely(supabase: SupabaseClient): Promise<UserResult> {
+  try {
+    const result = await Promise.race([
+      supabase.auth.getUser(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("auth timeout")), 3000),
+      ),
+    ]);
+    if (result.error) return { user: null, unavailable: false };
+    return { user: result.data.user, unavailable: false };
+  } catch {
+    return { user: null, unavailable: true };
+  }
 }
 
-export async function proxy(request: NextRequest) {
-  const { response, user } = await updateSession(request);
-  const { pathname, search } = request.nextUrl;
+export default async function proxy(req: NextRequest) {
+  if (!isProtected(req.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
 
-  const redirectTo = (path: string, params?: Record<string, string>) => {
-    const url = new URL(path, request.url);
-    if (params) {
-      for (const [key, value] of Object.entries(params)) {
-        url.searchParams.set(key, value);
-      }
-    }
+  const res = NextResponse.next();
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookieOptions: { name: MARKETING_COOKIE_NAME },
+      cookies: {
+        getAll: () => req.cookies.getAll(),
+        setAll: (list) => {
+          for (const { name, value, options } of list) {
+            res.cookies.set(name, value, options);
+          }
+        },
+      },
+    },
+  );
+
+  const { user, unavailable } = await getUserSafely(supabase);
+
+  if (unavailable) {
+    return new NextResponse(
+      "Sign-in is temporarily unavailable. Please refresh.",
+      {
+        status: 503,
+      },
+    );
+  }
+
+  if (!user) {
+    const url = req.nextUrl.clone();
+    url.pathname = "/sign-in";
+    url.search = "";
+    url.searchParams.set("next", req.nextUrl.pathname);
     const redirect = NextResponse.redirect(url);
-    for (const cookie of response.cookies.getAll()) {
-      redirect.cookies.set(cookie);
-    }
+    for (const cookie of res.cookies.getAll()) redirect.cookies.set(cookie);
     return redirect;
-  };
-
-  const isProtectedRoute = matches(pathname, PROTECTED_ROUTES);
-  const isAuthRoute = matches(pathname, AUTH_ROUTES);
-
-  if (isProtectedRoute && !user) {
-    return redirectTo("/login", { callbackUrl: pathname + search });
   }
 
-  if (isAuthRoute && user) {
-    const cb = safeCallback(request.nextUrl.searchParams.get("callbackUrl"));
-    return redirectTo(cb ?? "/dashboard");
-  }
-
-  return response;
+  return res;
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.json|.*\\.[a-z0-9]+$).*)",
-  ],
+  matcher: ["/partners/:path*", "/strategy/:path*"],
 };

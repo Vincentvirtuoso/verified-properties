@@ -19,6 +19,7 @@ import {
   LuClipboardList,
   LuCircleAlert,
   LuRotateCw,
+  LuKeyRound,
 } from "react-icons/lu";
 import { FiBarChart2 } from "react-icons/fi";
 import { Button, IconButton, Spinner } from "@affilhomes/shared/ui";
@@ -176,6 +177,13 @@ function buildAdminLinks(data: AdminLinkData): AdminLink[] {
       category: "Management",
       permission: "admin_requests",
       ...withSlot(count(data.adminRequestsCount)),
+    },
+    {
+      href: "/marketing-access",
+      label: "Marketing access",
+      icon: <LuKeyRound />,
+      category: "Management",
+      permission: "admin_requests",
     },
     {
       href: "/company-requests",

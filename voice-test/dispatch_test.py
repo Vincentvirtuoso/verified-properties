@@ -1,19 +1,31 @@
 import asyncio
+import json
 from dotenv import load_dotenv
 from livekit import api
 
 load_dotenv()
 
+ROOM = "test-room-3"  # new name each test, so it doesn't reuse an old room
+
+META = {
+    "slug": "3-plots-of-land-in-lagos-4y5ch0-009618ce",
+    "tier": "growth",
+    "agent_name": "Ana",
+    "agent_role": "Sales manager",
+    "company_name": "ACME Developers",
+    "max_seconds": 0,
+}
+
 async def main():
-    lkapi = api.LiveKitAPI()  # reads LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET
-    d = await lkapi.agent_dispatch.create_dispatch(
+    lkapi = api.LiveKitAPI()
+    dispatch = await lkapi.agent_dispatch.create_dispatch(
         api.CreateAgentDispatchRequest(
             agent_name="affilhomes-enquiry",
-            room="slug-test-3",
-            metadata="3-plots-of-land-in-lagos-4y5ch0-009618ce",
+            room=ROOM,
+            metadata=json.dumps(META),
         )
     )
-    print(d)
+    print("dispatched:", dispatch.id, "room:", ROOM)
     await lkapi.aclose()
 
 asyncio.run(main())

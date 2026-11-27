@@ -1,3 +1,4 @@
+
 -- 016_profile_role_constraints.sql
 alter table public.profiles
   add constraint active_role_profile_only
