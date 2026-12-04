@@ -5,6 +5,8 @@ import "@fontsource/lato/400.css";
 import "@fontsource/lato/700.css";
 import "@fontsource-variable/geist-mono";
 import { CSSProperties } from "react";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL;
 const DESCRIPTION =
@@ -67,7 +69,9 @@ export default function RootLayout({
             __html: JSON.stringify(organizationJsonLd),
           }}
         />
-        {children}
+        <SiteHeader />
+        <div className="flex-1">{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LuMail, LuUser } from "react-icons/lu";
 import { Alert } from "@affilhomes/shared/ui/Alert";
 import {
@@ -10,11 +10,16 @@ import {
   StatusPill,
 } from "@/components/ui/ReviewActions";
 import { useAdminList } from "@/hooks/useAdminList";
-import { inviteMarketingUser } from "../actions";
 import {
+  inviteFirmMarketingUser,
+  inviteMarketingUser,
+  revokeMarketingInviteAndAccount,
+} from "../actions";
+import {
+  fetchFirmOptions,
   fetchMarketingAccess,
   revokeMarketingGrant,
-  revokeMarketingInvite,
+  type FirmOption,
   type MarketingRole,
   type MarketingRow,
 } from "../api";
@@ -27,6 +32,7 @@ type Tone = "neutral" | "success" | "warning" | "danger";
 const ROLE_LABEL: Record<MarketingRole, string> = {
   partner: "Partner",
   management: "Management",
+  firm: "Firm",
 };
 
 const STATUS: Record<MarketingRow["status"], { label: string; tone: Tone }> = {
@@ -43,6 +49,7 @@ const REVOKE_INVITE_SUGGESTIONS = [
 const REMOVE_ACCESS_SUGGESTIONS = [
   "Left the partnership.",
   "Access no longer required.",
+  "Left the firm.",
 ];
 
 export function MarketingAccessView() {
@@ -85,8 +92,14 @@ export function MarketingAccessView() {
                     prompt: `Why is the invite to ${row.email} being cancelled?`,
                     confirmLabel: "Revoke",
                     suggestions: REVOKE_INVITE_SUGGESTIONS,
-                    onConfirm: (reason) =>
-                      revokeMarketingInvite(row.id, reason),
+                    onConfirm: async (reason) => {
+                      const res = await revokeMarketingInviteAndAccount(
+                        row.id,
+                        row.email,
+                        reason,
+                      );
+                      if (!res.ok) throw new Error(res.error);
+                    },
                   }}
                   onChanged={reload}
                 />
@@ -98,7 +111,7 @@ export function MarketingAccessView() {
             {grants.length === 0 ? (
               <Empty
                 title="No one has access yet"
-                message="Invited partners and management appear here once they accept."
+                message="Invited partners, management and firm staff appear here once they accept."
               />
             ) : (
               grants.map((row) => (
@@ -181,6 +194,9 @@ function AccessCard({
             <StatusPill tone={status.tone}>{status.label}</StatusPill>
             <StatusPill tone="neutral">{ROLE_LABEL[row.role]}</StatusPill>
           </div>
+          {row.firmName && (
+            <p className="text-sm text-foreground">{row.firmName}</p>
+          )}
           <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
             <LuMail size={12} aria-hidden="true" />
             {row.email}
@@ -213,10 +229,20 @@ function AccessCard({
 function InviteForm({ onInvited }: { onInvited: () => void }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<MarketingRole>("partner");
+  const [firmId, setFirmId] = useState("");
+  const [firms, setFirms] = useState<FirmOption[] | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+
+  // Load firms only when the firm role is chosen, so the form stays quick otherwise.
+  useEffect(() => {
+    if (role !== "firm" || firms !== null) return;
+    fetchFirmOptions()
+      .then(setFirms)
+      .catch(() => setError("Couldn't load firms. Please refresh."));
+  }, [role, firms]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -226,10 +252,13 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
 
     const fd = new FormData();
     fd.set("email", email);
-    fd.set("role", role);
     fd.set("reason", reason);
 
-    const res = await inviteMarketingUser(fd);
+    const res =
+      role === "firm"
+        ? await (fd.set("firmId", firmId), inviteFirmMarketingUser(fd))
+        : await (fd.set("role", role), inviteMarketingUser(fd));
+
     setBusy(false);
 
     if (!res.ok) {
@@ -239,6 +268,7 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
     setSentTo(email);
     setEmail("");
     setReason("");
+    setFirmId("");
     onInvited();
   }
 
@@ -260,16 +290,17 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
         <Field
           label="Email"
           type="email"
+          placeholder="jane-doe@example.com"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           inputClassName="px-3 py-2 text-sm"
         />
-
         <Select
           options={[
-            { label: "Management", value: "management" },
             { label: "Partner", value: "partner" },
+            { label: "Management", value: "management" },
+            { label: "Firm staff", value: "firm" },
           ]}
           value={role}
           onChange={(value) => setRole(value as MarketingRole)}
@@ -277,6 +308,20 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
           className="px-3 py-2 text-sm"
         />
       </div>
+
+      {role === "firm" && (
+        <Select
+          options={[
+            { label: firms ? "Choose a firm" : "Loading firms…", value: "" },
+            ...(firms ?? []).map((f) => ({ label: f.name, value: f.id })),
+          ]}
+          value={firmId}
+          onChange={(value) => setFirmId(value)}
+          label="Firm"
+          className="px-3 py-2 text-sm"
+        />
+      )}
+
       <Textarea
         required
         rows={2}
@@ -289,12 +334,14 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
 
       {error && <Alert>{error}</Alert>}
       {sentTo && (
-        <Callout open={sentTo !== null} variant="success">Invite sent to {sentTo}.</Callout>
+        <Callout open={sentTo !== null} variant="success">
+          Invite sent to {sentTo}.
+        </Callout>
       )}
       <Button
         loadingText="Sending..."
         type="submit"
-        disabled={busy}
+        disabled={busy || (role === "firm" && !firmId)}
         isLoading={busy}
         size="sm"
       >

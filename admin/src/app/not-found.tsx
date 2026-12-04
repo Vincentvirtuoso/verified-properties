@@ -35,17 +35,15 @@ export default function AdminNotFound() {
             variant="outline"
             onClick={() => router.back()}
             fullWidth
-            className="justify-center gap-2"
             leftIcon={<LuArrowLeft size={16} />}
           >
             Go back
           </Button>
 
           <Button
-            asChild
-            className="justify-center gap-2"
             href="/dashboard"
             fullWidth
+            className="whitespace-nowrap"
             leftIcon={<LuLayoutDashboard size={16} />}
           >
             Admin dashboard

@@ -27,7 +27,6 @@ import { adminRoleLabels, cn } from "@affilhomes/shared/utils";
 import type { AdminRole } from "@affilhomes/shared/types";
 
 import { useAuth } from "@/providers/AuthProvider";
-import { useTheme } from "@/providers/ThemeProvider";
 
 import { titleForPath } from "./nav-config";
 import { useSidebar } from "./SidebarProvider";
@@ -52,7 +51,6 @@ const popover =
 
 export function Topbar() {
   const { setMobileOpen } = useSidebar();
-  const { theme, toggle } = useTheme();
   const { user, logout, role, status } = useAuth();
 
   const pathname = usePathname();
@@ -63,7 +61,6 @@ export function Topbar() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [isMac, setIsMac] = useState(false);
 
-  // Connect this to your notifications provider when available.
   const unreadCount = 0;
 
   const searchRef = useRef<HTMLInputElement>(null);
@@ -286,22 +283,6 @@ export function Topbar() {
             </section>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={toggle}
-          className={iconButton}
-          aria-label={
-            theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
-          }
-          title={theme === "dark" ? "Light theme" : "Dark theme"}
-        >
-          {theme === "dark" ? (
-            <LuSun size={18} aria-hidden="true" />
-          ) : (
-            <LuMoon size={18} aria-hidden="true" />
-          )}
-        </button>
 
         <Link
           href="/"
