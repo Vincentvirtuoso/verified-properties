@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@affilhomes/shared/supabase/client";
+import { createAdminServerClient } from "@/lib/supabase-server";
 import { uploadToYouTube, youtubeConfigured } from "@/lib/youtube";
 
 /**
- * POST /api/admin/videos/:id/publish — post an approved video to the
+ * POST /api/videos/:id/publish — post an approved video to the
  * Affilhomes YouTube channel. Runs with the admin's own session; the
  * database re-checks the admin role on every call.
  */
@@ -15,11 +15,54 @@ export async function POST(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
-  const supabase = await createClient();
+  const isUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      id,
+    );
+  if (!isUuid) {
+    return NextResponse.json({ error: "Invalid video ID" }, { status: 400 });
+  }
 
-  const { data: admin } = await supabase.rpc("is_admin");
+  const supabase = await createAdminServerClient();
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+  if (authError || !user)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { data: admin, error: adminError } = await supabase.rpc("is_admin");
+  if (adminError)
+    return NextResponse.json(
+      { error: "Couldn't verify admin access" },
+      { status: 500 },
+    );
   if (admin !== true)
     return NextResponse.json({ error: "Admins only" }, { status: 403 });
+
+  const { data: rows, error } = await supabase.rpc("admin_list_videos", {
+    _status: "approved",
+  });
+  if (error)
+    return NextResponse.json(
+      { error: "Couldn't verify video approval" },
+      { status: 500 },
+    );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const video = (rows ?? []).find((r: any) => r.id === id);
+  if (!video)
+    return NextResponse.json(
+      { error: "Video not found or not approved" },
+      { status: 404 },
+    );
+  if (video.property_status !== "active" || video.owner_verified !== true)
+    return NextResponse.json(
+      { error: "The listing is not eligible for publishing" },
+      { status: 409 },
+    );
+  if (video.youtube_video_id)
+    return NextResponse.json({ message: "Already on YouTube" });
 
   if (!youtubeConfigured()) {
     return NextResponse.json(
@@ -30,21 +73,6 @@ export async function POST(
       { status: 202 },
     );
   }
-
-  const { data: rows, error } = await supabase.rpc("admin_list_videos", {
-    _status: "approved",
-  });
-  if (error)
-    return NextResponse.json({ error: error.message }, { status: 400 });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const video = (rows ?? []).find((r: any) => r.id === id);
-  if (!video)
-    return NextResponse.json(
-      { error: "Video not found or not approved" },
-      { status: 404 },
-    );
-  if (video.youtube_video_id)
-    return NextResponse.json({ message: "Already on YouTube" });
 
   const signed = await supabase.storage
     .from("listing-videos")

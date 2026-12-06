@@ -144,10 +144,12 @@ export function EnquiryThread({
   readOnly = false,
 }: EnquiryThreadProps) {
   const { user } = useAuth();
+  const userId = user?._id;
   const [events, setEvents] = useState<ThreadEvent[]>(enquiry.events);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [realtimeOnline, setRealtimeOnline] = useState<boolean | null>(null);
   const [stage, setStage] = useState<EnquiryStage>(enquiry.stage);
   const [callRow, setCallRow] = useState<EnquiryCallRow | null>(null);
 
@@ -177,60 +179,72 @@ export function EnquiryThread({
 
   useEffect(() => {
     let cancelled = false;
+    let realtimeReady = false;
+    let loadVersion = 0;
+    const refreshThread = async () => {
+      const version = ++loadVersion;
+      try {
+        const rows = await loadThread();
+        if (cancelled || version !== loadVersion) return;
+        setEvents(rows);
+        setError(null);
+        if (userId) void markEnquiryRead(enquiry.id).catch(() => {});
+      } catch {
+        if (!cancelled && version === loadVersion)
+          setError("Couldn't load this conversation.");
+      } finally {
+        if (!cancelled && version === loadVersion) setLoading(false);
+      }
+    };
 
-    loadThread()
-      .then((rows) => !cancelled && setEvents(rows))
-      .catch(() => !cancelled && setError("Couldn't load this conversation."))
-      .finally(() => !cancelled && setLoading(false));
-
-    if (isTeammate) {
-      const timer = setInterval(() => {
-        loadThread()
-          .then((rows) => !cancelled && setEvents(rows))
-          .catch(() => {});
-      }, 10000);
-      return () => {
-        cancelled = true;
-        clearInterval(timer);
-      };
-    }
-
+    void refreshThread();
     const supabase = createClient();
-    const channel = supabase
-      .channel(`enquiry-${enquiry.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "inquiry_messages",
-          filter: `inquiry_id=eq.${enquiry.id}`,
-        },
-        () => {
-          loadThread().then((rows) => {
-            if (cancelled) return;
-            setEvents(rows);
-            if (user && !isTeammate)
-              markEnquiryRead(enquiry.id, user._id).catch(() => {});
-          });
-        },
-      )
-      .subscribe();
+    const channel = isTeammate
+      ? enquiry.companyId
+        ? supabase
+            .channel(`company-enquiries:${enquiry.companyId}`, {
+              config: { private: true },
+            })
+            .on("broadcast", { event: "message_insert" }, ({ payload }) => {
+              const row = payload as { inquiry_id?: string };
+              if (row.inquiry_id === enquiry.id) void refreshThread();
+            })
+        : null
+      : supabase
+          .channel(`enquiry-${enquiry.id}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "INSERT",
+              schema: "public",
+              table: "inquiry_messages",
+              filter: `inquiry_id=eq.${enquiry.id}`,
+            },
+            () => void refreshThread(),
+          );
+
+    const timer = window.setInterval(() => {
+      if (!realtimeReady) void refreshThread();
+    }, 10_000);
+
+    if (channel) {
+      channel.subscribe((status) => {
+        realtimeReady = status === "SUBSCRIBED";
+        setRealtimeOnline(realtimeReady);
+        if (realtimeReady) void refreshThread();
+      });
+    }
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      window.clearInterval(timer);
+      if (channel) supabase.removeChannel(channel);
     };
-  }, [loadThread, isTeammate]);
+  }, [loadThread, isTeammate, enquiry.companyId, enquiry.id, userId]);
 
   useEffect(() => {
     void loadCall();
   }, [loadCall]);
-
-  useEffect(() => {
-    if (!user) return;
-    markEnquiryRead(enquiry.id, user._id).catch(() => {});
-  }, [enquiry.id, user]);
 
   useEffect(() => {
     scrollAnchorRef.current?.scrollIntoView({ block: "end" });
@@ -282,6 +296,9 @@ export function EnquiryThread({
 
   const closedLabel = enquiry.status?.replaceAll("_", " ");
   const showSkeleton = loading && events.length === 0;
+  const realtimeUnavailable =
+    realtimeOnline === false ||
+    (isTeammate && !enquiry.companyId && realtimeOnline === null);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -331,6 +348,15 @@ export function EnquiryThread({
           )}
         </div>
       </header>
+
+      {realtimeUnavailable && (
+        <p
+          role="status"
+          className="border-b border-border bg-muted/20 px-4 py-2 text-center text-xs text-muted"
+        >
+          Live updates are reconnecting. Checking for new messages every 10 seconds.
+        </p>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <div className="mx-auto max-w-3xl space-y-6">

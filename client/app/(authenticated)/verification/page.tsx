@@ -27,9 +27,9 @@ import Select from "@affilhomes/shared/ui/Select";
 import { LuFileText, LuMessageSquare, LuShieldAlert } from "react-icons/lu";
 import { PhoneField, Skeleton, Textarea } from "@affilhomes/shared/ui";
 import { normalizeNigerianPhone } from "@/utils";
+import { EmailOtpForm } from "@/components/auth/EmailOtpForm";
 import {
   confirmPhoneVerification,
-  requestEmailVerification,
   requestPhoneVerification,
 } from "@affilhomes/shared/supabase/verification";
 import { Callout } from "@affilhomes/shared/ui/Callout";
@@ -634,24 +634,10 @@ function ContactVerification({
   const [phone, setPhone] = useState(user.phone ?? "");
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
-  const [emailSent, setEmailSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const normalizedPhone = normalizeNigerianPhone(phone);
-
-  const sendEmail = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await requestEmailVerification();
-      setEmailSent(true);
-    } catch (e) {
-      setError(errorText(e, "Couldn't send the verification email."));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const sendCode = async () => {
     if (!normalizedPhone) {
@@ -708,23 +694,11 @@ function ContactVerification({
             <p className="text-sm text-muted">
               Verify {user.email} to send enquiries on listings.
             </p>
-            {emailSent ? (
-              <p className="text-sm text-muted">
-                We sent a verification email to {user.email}. Open it and follow
-                the link, then refresh this page.
-              </p>
-            ) : (
-              <div>
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  isLoading={busy}
-                  onClick={sendEmail}
-                >
-                  Send verification email
-                </Button>
-              </div>
-            )}
+            <EmailOtpForm
+              email={user.email}
+              initiallySent={false}
+              onVerified={refreshUser}
+            />
           </>
         )}
       </Card>

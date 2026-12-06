@@ -41,6 +41,7 @@ const PERMISSION_OPTIONS: {
 ];
 
 const ELIGIBILITY_MESSAGES: Partial<Record<InviteEligibility, string>> = {
+  rate_limited: "Too many invitation checks. Wait a while and try again.",
   agent: "Agent accounts can't join company teams.",
   already_in_company: "This person already belongs to a company.",
   pending_application:

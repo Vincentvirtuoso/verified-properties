@@ -62,6 +62,15 @@ export default function CompanyEnquiriesPage() {
     }
   }, [viewCompanyId]);
 
+  const selectConversation = (id: string) => {
+    setSelectedId(id);
+    setEnquiries((prev) =>
+      prev.map((enquiry) =>
+        enquiry.id === id ? { ...enquiry, unreadCount: 0 } : enquiry,
+      ),
+    );
+  };
+
   // Only fetch when the viewer is allowed to see the team inbox.
   useEffect(() => {
     if (!viewCompanyId) return;
@@ -71,10 +80,11 @@ export default function CompanyEnquiriesPage() {
 
   useEnquiryListRealtime({
     viewerId: user?._id,
+    companyId: viewCompanyId,
     selectedId,
     enquiries,
     setEnquiries,
-    onUnknownEnquiry: loadEnquiries,
+    onRefresh: loadEnquiries,
     enabled: canView,
   });
 
@@ -172,7 +182,7 @@ export default function CompanyEnquiriesPage() {
         <EnquiryList
           enquiries={filtered}
           selectedId={selected?.id}
-          onSelect={setSelectedId}
+          onSelect={selectConversation}
           isAgentSide
           showAgentName={agentFilter === "all"}
         />
