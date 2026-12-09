@@ -2,17 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import { signOut } from "@/app/sign-in/actions";
 import { MARKETING_COOKIE_NAME } from "@/lib/marketing-cookie";
-import { usePathname } from "next/navigation";
 import { Button } from "@affilhomes/shared/ui";
 
 type Session =
   | { status: "loading" }
   | { status: "signed-out" }
-  | { status: "signed-in"; hasPartnerAccess: boolean };
+  | {
+      status: "signed-in";
+      hasPartnerAccess: boolean;
+      hasFirmAccess: boolean;
+    };
 
+// Re-checks on every route change, because the header stays mounted across
+// client-side navigation (sign-in and sign-out both redirect that way).
 function useSession(): Session {
   const pathname = usePathname();
   const [session, setSession] = useState<Session>({ status: "loading" });
@@ -34,12 +40,18 @@ function useSession(): Session {
         return;
       }
 
-      const { data: allowed } = await supabase.rpc("has_marketing_role", {
-        _role: "partner",
-      });
+      // Management also passes the partner check, as the database defines it.
+      const [partner, firm] = await Promise.all([
+        supabase.rpc("has_marketing_role", { _role: "partner" }),
+        supabase.rpc("has_marketing_role", { _role: "firm" }),
+      ]);
 
       if (!cancelled) {
-        setSession({ status: "signed-in", hasPartnerAccess: allowed === true });
+        setSession({
+          status: "signed-in",
+          hasPartnerAccess: partner.data === true,
+          hasFirmAccess: firm.data === true,
+        });
       }
     }
 
@@ -94,6 +106,12 @@ export function AccountLink({
       {session.hasPartnerAccess && (
         <Link href="/partners" onClick={onNavigate} className={linkClass}>
           Partner area
+        </Link>
+      )}
+
+      {session.hasFirmAccess && (
+        <Link href="/firm" onClick={onNavigate} className={linkClass}>
+          Firm workspace
         </Link>
       )}
 

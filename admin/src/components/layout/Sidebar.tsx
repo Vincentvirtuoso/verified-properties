@@ -20,6 +20,8 @@ import {
   LuCircleAlert,
   LuRotateCw,
   LuKeyRound,
+  LuBuilding,
+  LuFileText,
 } from "react-icons/lu";
 import { FiBarChart2 } from "react-icons/fi";
 import { Button, IconButton, Spinner } from "@affilhomes/shared/ui";
@@ -182,6 +184,20 @@ function buildAdminLinks(data: AdminLinkData): AdminLink[] {
       href: "/marketing-access",
       label: "Marketing access",
       icon: <LuKeyRound />,
+      category: "Management",
+      permission: "admin_requests",
+    },
+    {
+      href: "/firms",
+      label: "Firms",
+      icon: <LuBuilding />,
+      category: "Management",
+      permission: "admin_requests",
+    },  
+    {
+      href: "/firm-terms",
+      label: "Firm terms",
+      icon: <LuFileText />,
       category: "Management",
       permission: "admin_requests",
     },
@@ -573,7 +589,7 @@ export const Sidebar = ({ links: externalLinks }: SidebarProps) => {
     () =>
       externalLinks ??
       getAdminLinks(role, { ...summary, isLoading: summaryLoading }),
-    [externalLinks, summary, summaryLoading],
+    [externalLinks, role, summary, summaryLoading],
   );
 
   const handleLogout = async () => {

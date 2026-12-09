@@ -30,6 +30,12 @@ import { useAuth } from "@/providers/AuthProvider";
 
 import { titleForPath } from "./nav-config";
 import { useSidebar } from "./SidebarProvider";
+import { createClient } from "@affilhomes/shared/supabase/client";
+import {
+  countUnread,
+  listNotifications,
+  subscribeToNotifications,
+} from "@affilhomes/shared/notifications";
 
 const iconButton =
   "inline-flex size-9 shrink-0 items-center justify-center rounded-lg " +
@@ -49,7 +55,7 @@ const popover =
   "border border-border bg-popover p-1 shadow-xl " +
   "animate-fade-in";
 
-export function Topbar() {
+export async function Topbar() {
   const { setMobileOpen } = useSidebar();
   const { user, logout, role, status } = useAuth();
 
@@ -61,7 +67,19 @@ export function Topbar() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [isMac, setIsMac] = useState(false);
 
-  const unreadCount = 0;
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+    const supabase = createClient();
+    countUnread(supabase)
+      .then(setUnread)
+      .catch(() => {});
+    return subscribeToNotifications(supabase, user?._id, () => {
+      setUnread((n) => n + 1);
+    });
+  }, [user?._id]);
+  const notifications = await listNotifications(createClient(), 10);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -231,14 +249,14 @@ export function Topbar() {
             aria-haspopup="dialog"
             aria-controls="topbar-notifications"
             aria-label={
-              unreadCount > 0
-                ? `Notifications, ${unreadCount} unread`
+              unread > 0
+                ? `Notifications, ${unread} unread`
                 : "Notifications"
             }
           >
             <LuBell size={18} aria-hidden="true" />
 
-            {unreadCount > 0 && (
+            {unread > 0 && (
               <span
                 aria-hidden="true"
                 className="
@@ -248,7 +266,7 @@ export function Topbar() {
                   text-primary-foreground ring-2 ring-background
                 "
               >
-                {unreadCount > 9 ? "9+" : unreadCount}
+                {unread > 9 ? "9+" : unread}
               </span>
             )}
           </button>
@@ -263,7 +281,7 @@ export function Topbar() {
               <div className="flex items-center justify-between border-b border-border px-3 py-3">
                 <h2 className="text-sm font-semibold">Notifications</h2>
 
-                <span className="text-xs text-muted">{unreadCount} unread</span>
+                <span className="text-xs text-muted">{unread} unread</span>
               </div>
 
               <div
@@ -412,3 +430,7 @@ export function Topbar() {
     </header>
   );
 }
+function createMarketingServerClient() {
+  throw new Error("Function not implemented.");
+}
+

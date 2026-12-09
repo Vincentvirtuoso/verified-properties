@@ -300,7 +300,7 @@ export function SiteHeader() {
             target="_blank"
             rel="noopener noreferrer"
             href={clientPropertiesUrl()}
-            className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+            className="whitespace-nowrap inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
           >
             View properties <FiArrowUpRight aria-hidden="true" />
           </a>
@@ -385,7 +385,7 @@ export function SiteHeader() {
                 <Link
                   href="/privacy"
                   onClick={closeNavigation}
-                  className="block rounded-md px-3 py-2.5 text-sm text-foreground"
+                  className="block rounded-md px-3 py-2.5 text-sm text-foreground hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 >
                   Privacy policy
                 </Link>
@@ -394,7 +394,7 @@ export function SiteHeader() {
                 <Link
                   href="/terms"
                   onClick={closeNavigation}
-                  className="block rounded-md px-3 py-2.5 text-sm text-foreground"
+                  className="block rounded-md px-3 py-2.5 text-sm text-foreground hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 >
                   Terms of service
                 </Link>

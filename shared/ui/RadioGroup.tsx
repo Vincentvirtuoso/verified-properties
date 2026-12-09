@@ -114,7 +114,7 @@ export function RadioGroup({
                     {option.label}
                   </span>
                   {option.description && (
-                    <p className="text-sm text-muted mt-1 leading-relaxed line-clamp-2">
+                    <p className="text-sm text-muted mt-1 leading-relaxed line-clamp-3">
                       {option.description}
                     </p>
                   )}

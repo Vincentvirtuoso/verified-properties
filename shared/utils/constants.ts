@@ -1,18 +1,17 @@
-export const SIDEBAR_EXPANDED_WIDTH = 220;
+export const SIDEBAR_EXPANDED_WIDTH = 250;
 export const SIDEBAR_COLLAPSED_WIDTH = 72;
 
-import {
+import type {
   PropertyType,
   PropertyCategory,
   PropertyFeature,
   PropertyDocumentType,
   ListingPurpose,
   AgentSubRole,
-  Role,
   PROFILE_ROLES,
-  ADMIN_ROLES,
   AdminRole,
 } from "../types";
+import { Role } from "../types";
 
 export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
   singleFamilyHouse: "Single Family House",
