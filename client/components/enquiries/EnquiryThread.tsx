@@ -144,7 +144,6 @@ function MessageListSkeleton() {
   );
 }
 
-//test 
 export function EnquiryThread({
   enquiry,
   isAgentSide,
@@ -152,6 +151,9 @@ export function EnquiryThread({
   onBack,
   onChanged,
   readOnly = false,
+  onReportChat,
+  onFlagCallSummary,
+  onDeleteCallSummary,
 }: EnquiryThreadProps) {
   const { user } = useAuth();
   const [events, setEvents] = useState<ThreadEvent[]>(enquiry.events);
