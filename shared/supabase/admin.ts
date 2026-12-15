@@ -483,7 +483,7 @@ export async function reviewVideo(
 export async function postVideoToYouTube(
   id: string,
 ): Promise<{ ok: boolean; message: string }> {
-  const res = await fetch(`/api/admin/videos/${id}/publish`, {
+  const res = await fetch(`/api/videos/${encodeURIComponent(id)}/publish`, {
     method: "POST",
     credentials: "include",
   });

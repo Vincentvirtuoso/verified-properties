@@ -2,3 +2,13 @@
 verify_jwt = false
 [functions.submit-company-registration]
 verify_jwt = true
+
+[auth.email]
+enable_confirmations = true
+max_frequency = "1m"
+otp_length = 6
+otp_expiry = 3600
+
+[auth.email.template.confirmation]
+subject = "Verify your Affilhomes email"
+content_path = "./supabase/templates/confirmation.html"

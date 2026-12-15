@@ -1,14 +1,14 @@
 import { normalizeNigerianPhone } from "../utils";
 import { createClient } from "./client";
+import { resendSignupEmailOtp } from "./auth";
 
 export async function requestEmailVerification(): Promise<void> {
   const supabase = createClient();
-    const { data: userData } = await supabase.auth.getUser();
+  const { data: userData } = await supabase.auth.getUser();
   const email = userData.user?.email;
   if (!email) throw new Error("Not signed in");
 
-  const { error } = await supabase.auth.resend({ type: "signup", email });
-  if (error) throw error;
+  await resendSignupEmailOtp(email);
 }
 
 export async function requestPhoneVerification(phone: string): Promise<void> {

@@ -18,6 +18,10 @@ function isPublic(pathname: string): boolean {
   );
 }
 
+function isVideoPublishApi(pathname: string): boolean {
+  return /^\/api\/videos\/[^/]+\/publish$/.test(pathname);
+}
+
 type MaybeUser = {
   app_metadata?: Record<string, unknown>;
 } | null;
@@ -90,12 +94,12 @@ export default async function proxy(req: NextRequest) {
   };
 
   if (!user) {
-    if (isPublic(pathname)) return res;
+    if (isPublic(pathname) || isVideoPublishApi(pathname)) return res;
     return redirectTo("/login", { next: pathname + search });
   }
 
   if (!isAdmin(user)) {
-    if (isPublic(pathname)) return res;
+    if (isPublic(pathname) || isVideoPublishApi(pathname)) return res;
     return redirectTo("/unauthorized");
   }
 

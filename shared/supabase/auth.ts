@@ -19,8 +19,6 @@ export async function signInWithEmail(email: string, password: string) {
 export interface SignUpExtras {
   phone?: string;
   whatsappNumber?: string;
-  /** Path to land on after the email confirmation link is clicked. */
-  next?: string;
   requested_role?: Role;
   admin_reason?: string;
   accountType?: "company" | "agent" | "seeker";
@@ -34,18 +32,10 @@ export async function signUpWithEmail(
 ) {
   const supabase = createClient();
 
-  const next = extras.next ?? "/";
-
-  const redirectTo =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`
-      : undefined;
-
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      emailRedirectTo: redirectTo,
       data: {
         name: name ?? "",
         phone: extras.phone ?? "",
@@ -60,6 +50,26 @@ export async function signUpWithEmail(
   }
 
   return data;
+}
+
+/** Verify the email OTP sent by Supabase for a signup or signup resend. */
+export async function verifySignupEmailOtp(email: string, token: string) {
+  const { data, error } = await createClient().auth.verifyOtp({
+    email: email.trim(),
+    token: token.trim(),
+    type: "email",
+  });
+  if (error) throw error;
+  return data;
+}
+
+/** Resend the Supabase signup confirmation email (configured to contain an OTP). */
+export async function resendSignupEmailOtp(email: string): Promise<void> {
+  const { error } = await createClient().auth.resend({
+    type: "signup",
+    email: email.trim(),
+  });
+  if (error) throw error;
 }
 
 export async function signOut() {

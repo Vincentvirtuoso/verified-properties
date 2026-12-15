@@ -87,7 +87,7 @@ export default function EnquiriesPage() {
     selectedId,
     enquiries,
     setEnquiries,
-    onUnknownEnquiry: loadEnquiries,
+    onRefresh: loadEnquiries,
     // enabled: !isTeammate,
   });
 

@@ -63,6 +63,7 @@ export type InviteErrorCode =
 
 export type InviteEligibility =
   | "invalid_email"
+  | "rate_limited"
   | "already_on_team"
   | "no_account"
   | "agent"

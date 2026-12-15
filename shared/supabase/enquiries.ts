@@ -36,6 +36,17 @@ function mapMessage(m: any): ThreadEvent {
   };
 }
 
+async function unreadCountsByEnquiry(supabase: SupabaseClient) {
+  const { data, error } = await supabase.rpc("get_enquiry_unread_counts");
+  if (error) throw error;
+  return new Map<string, number>(
+    (data ?? []).map((row: { enquiry_id: string; unread_count: number }) => [
+      row.enquiry_id,
+      Number(row.unread_count),
+    ]),
+  );
+}
+
 /** Inbox for the signed-in user. Agent side = enquiries assigned to them. */
 export async function fetchMyEnquiries(
   userId: string,
@@ -45,6 +56,7 @@ export async function fetchMyEnquiries(
   const supabase = client ?? createClient();
   const { data, error } = await supabase.rpc("get_my_enquiries");
   if (error) throw error;
+  const unread = await unreadCountsByEnquiry(supabase);
 
   return (data ?? [])
     .filter((r: any) =>
@@ -69,7 +81,7 @@ export async function fetchMyEnquiries(
         status: r.status,
         lastEventPreview: previewFor(r, isAgentSide),
         lastEventAt: new Date(r.last_event_at),
-        unreadCount: 0,
+        unreadCount: unread.get(r.id) ?? 0,
         events: [],
       }),
     );
@@ -85,16 +97,17 @@ export async function fetchCompanyEnquiries(
     _company_id: companyId,
   });
   if (error) throw error;
+  const unread = await unreadCountsByEnquiry(supabase);
   return (data ?? []).map(
     (r: any): Enquiry => ({
       id: r.id,
       propertyId: r.listing_id,
       propertyTitle: r.listing_title,
       propertyImage: r.listing_image ?? "",
-      companyId: r.company_id ?? undefined,
+      companyId,
       companyName: r.company_name ?? undefined,
-      contactUserId: r.company_id ? r.agent_id : undefined,
-      contactUserName: r.company_id ? (r.agent_name ?? undefined) : undefined,
+      contactUserId: r.agent_id ?? undefined,
+      contactUserName: r.agent_name ?? undefined,
       buyerId: r.viewer_id,
       buyerName: r.viewer_name ?? "Buyer",
       buyerAvatar: r.viewer_avatar ?? undefined,
@@ -106,7 +119,7 @@ export async function fetchCompanyEnquiries(
       status: r.status,
       lastEventPreview: previewFor(r, true),
       lastEventAt: new Date(r.last_event_at),
-      unreadCount: 0,
+      unreadCount: unread.get(r.id) ?? 0,
       events: [],
     }),
   );
@@ -126,15 +139,10 @@ export async function fetchEnquiryMessages(
   return (data ?? []).map(mapMessage);
 }
 
-export async function markEnquiryRead(enquiryId: string, userId: string) {
-  const { error } = await createClient().from("enquiry_read_state").upsert(
-    {
-      enquiry_id: enquiryId,
-      user_id: userId,
-      last_read_at: new Date().toISOString(),
-    },
-    { onConflict: "enquiry_id,user_id" },
-  );
+export async function markEnquiryRead(enquiryId: string) {
+  const { error } = await createClient().rpc("mark_enquiry_read", {
+    _inquiry_id: enquiryId,
+  });
   if (error) throw error;
 }
 

@@ -63,7 +63,7 @@ interface AuthContextType {
     newUser: PopulatedUser,
     password: string,
     company?: Company,
-    options?: { next?: string; accountType: "company" | "agent" | "seeker" },
+    options?: { accountType: "company" | "agent" | "seeker" },
   ) => Promise<boolean>;
   logout: () => Promise<void>;
   clearError: () => void;
@@ -517,7 +517,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       newUser: PopulatedUser,
       password: string,
       company?: Company,
-      options?: { next?: string; accountType: "company" | "agent" | "seeker" },
+      options?: { accountType: "company" | "agent" | "seeker" },
     ) => {
       setAuthLoading(true);
       setAuthError(null);
@@ -530,7 +530,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           {
             phone: newUser.phone,
             whatsappNumber: newUser.whatsappNumber ?? newUser.phone,
-            next: options?.next,
             accountType: options?.accountType,
           },
         );

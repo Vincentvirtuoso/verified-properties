@@ -139,7 +139,6 @@ function RegisterForm() {
   );
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const setField = <K extends keyof FormState>(
@@ -157,13 +156,12 @@ function RegisterForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setNotice("");
-
     const newErrors = validate(form);
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) return;
 
-    const next = NEXT_BY_ACCOUNT_TYPE[accountType];
+    const requestedNext = searchParams.get("next");
+    const next = safePostAuthPath(requestedNext) ?? NEXT_BY_ACCOUNT_TYPE[accountType];
 
     setSubmitting(true);
     try {
@@ -171,13 +169,15 @@ function RegisterForm() {
         buildSignupUser(form),
         form.password,
         undefined,
-        { next, accountType },
+        { accountType },
       );
 
       if (!signedIn) {
-        setNotice(
-          "Account created. Check your email and click the confirmation link to continue.",
-        );
+        const params = new URLSearchParams({
+          email: form.email.trim(),
+          next,
+        });
+        router.replace(`/verify-email?${params.toString()}`);
         return;
       }
 
@@ -336,12 +336,6 @@ function RegisterForm() {
         )}
       </div>
 
-      {notice && (
-        <div className="bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-800 rounded-xl p-3">
-          <p className="text-sm text-green-700 dark:text-green-400">{notice}</p>
-        </div>
-      )}
-
       {errors.submit && (
         <div className="bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800 rounded-xl p-3">
           <p className="text-sm text-red-600 dark:text-red-400">
@@ -351,6 +345,18 @@ function RegisterForm() {
       )}
     </AuthForm>
   );
+}
+
+function safePostAuthPath(value: string | null): string | null {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
+  try {
+    const target = new URL(value, window.location.origin);
+    return target.origin === window.location.origin
+      ? target.pathname + target.search + target.hash
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function RegisterPage() {
