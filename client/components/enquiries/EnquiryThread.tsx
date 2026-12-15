@@ -1,13 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { IconType } from "react-icons";
 import {
   LuArrowLeft,
   LuChevronDown,
+  LuEllipsis,
+  LuFlag,
   LuPhone,
   LuPhoneMissed,
+  LuScale,
   LuSend,
   LuShieldAlert,
+  LuTriangleAlert,
+  LuTrash2,
 } from "react-icons/lu";
 
 import type { Enquiry, ThreadEvent } from "@affilhomes/shared/types/enquiry";
@@ -32,15 +38,18 @@ import { AiCallCard } from "./AiCallCard";
 
 const STAGES: EnquiryStage[] = ["qualification", "selection", "inspection"];
 const MAX_MESSAGE_LENGTH = 2000;
+const MARKETING_SITE_URL = process.env.NEXT_PUBLIC_MARKETING_SITE_URL ?? "";
 
 interface EnquiryThreadProps {
   enquiry: Enquiry;
   isAgentSide: boolean;
   onBack: () => void;
   onChanged?: () => void;
-  /** Teammates watching a colleague's conversation can read but not reply. */
   readOnly?: boolean;
   isTeammate?: boolean;
+  onReportChat?: () => void;
+  onFlagCallSummary?: () => void;
+  onDeleteCallSummary?: () => void;
 }
 
 type EventGroup = {
@@ -329,6 +338,13 @@ export function EnquiryThread({
               {isClosed ? closedLabel : stage}
             </span>
           )}
+<ThreadMenu
+  propertyTitle={enquiry.propertyTitle}
+  hasCallSummary={!!callRow}
+  onReportChat={onReportChat}
+  onFlagCallSummary={onFlagCallSummary}
+  onDeleteCallSummary={onDeleteCallSummary}
+/>
         </div>
       </header>
 
@@ -635,6 +651,129 @@ function ChatComposer({
           <LuSend className="h-4 w-4" />
         </button>
       </form>
+    </div>
+  );
+}
+
+type MenuItem = {
+  label: string;
+  icon: IconType;
+  href?: string;
+  onSelect?: () => void;
+  danger?: boolean;
+};
+
+interface ThreadMenuProps {
+  propertyTitle: string;
+  hasCallSummary: boolean;
+  onReportChat?: () => void;
+  onFlagCallSummary?: () => void;
+  onDeleteCallSummary?: () => void;
+}
+
+function ThreadMenu({
+  propertyTitle,
+  hasCallSummary,
+  onReportChat,
+  onFlagCallSummary,
+  onDeleteCallSummary,
+}: ThreadMenuProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const onPointerDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const items: MenuItem[] = [
+    {
+      label: "Get a legal consultant",
+      icon: LuScale,
+      href: `${MARKETING_SITE_URL}/consultants?${new URLSearchParams({
+        property: propertyTitle,
+      }).toString()}`,
+    },
+    ...(hasCallSummary && onFlagCallSummary
+      ? [{ label: "Something's wrong", icon: LuTriangleAlert, onSelect: onFlagCallSummary }]
+      : []),
+    ...(onReportChat
+      ? [{ label: "Report this chat", icon: LuFlag, onSelect: onReportChat, danger: true }]
+      : []),
+    ...(hasCallSummary && onDeleteCallSummary
+      ? [{ label: "Delete call summary", icon: LuTrash2, onSelect: onDeleteCallSummary, danger: true }]
+      : []),
+  ];
+
+  const itemClass =
+    "flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-muted/30";
+
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Conversation options"
+        className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-muted/30 hover:text-foreground"
+      >
+        <LuEllipsis className="h-5 w-5" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg"
+        >
+          {items.map((item) => {
+            const Icon = item.icon;
+            const className = cn(itemClass, item.danger ? "text-destructive" : "text-foreground");
+
+            return item.href ? (
+              <a
+                key={item.label}
+                role="menuitem"
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOpen(false)}
+                className={className}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {item.label}
+              </a>
+            ) : (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect?.();
+                }}
+                className={className}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
