@@ -23,7 +23,7 @@ export const AI_TIERS: Record<Tier, TierConfig> = {
     name: "Starter",
     priceNaira: 100_000,
     numbers: 1,
-    minutesPerMonth: 300,
+    minutesPerMonth: 1000,
     simultaneousCalls: 5,
     documentTraining: false,
     customIntroTemplates: false,
@@ -34,7 +34,7 @@ export const AI_TIERS: Record<Tier, TierConfig> = {
     name: "Growth",
     priceNaira: 200_000,
     numbers: 1,
-    minutesPerMonth: 1000,
+    minutesPerMonth: 2000,
     simultaneousCalls: 10,
     documentTraining: true,
     customIntroTemplates: true,
@@ -46,7 +46,7 @@ export const AI_TIERS: Record<Tier, TierConfig> = {
     name: "Business",
     priceNaira: 400_000,
     numbers: 3,
-    minutesPerMonth: 2500,
+    minutesPerMonth: 4000,
     simultaneousCalls: 10,
     documentTraining: true,
     customIntroTemplates: true,
@@ -58,6 +58,16 @@ export const TIER_ORDER: Tier[] = ["starter", "growth", "business"];
 
 export function tierRank(tier: Tier): number {
   return TIER_ORDER.indexOf(tier);
+}
+
+// Top-up minutes bought on top of a plan's monthly allowance.
+export const AI_TOP_UP = {
+  pricePerMinuteNaira: 200,
+  minimumPackMinutes: 60,
+} as const;
+
+export function topUpPackPriceNaira(): number {
+  return AI_TOP_UP.pricePerMinuteNaira * AI_TOP_UP.minimumPackMinutes; // 12,000
 }
 
 // Fixed for now; wording to be revisited. The disclosure stays in every intro.
