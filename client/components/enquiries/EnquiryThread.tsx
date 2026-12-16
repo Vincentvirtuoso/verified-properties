@@ -35,6 +35,7 @@ import {
 import Select from "@affilhomes/shared/ui/Select";
 import { Skeleton } from "@affilhomes/shared/ui/Skeleton";
 import { AiCallCard } from "./AiCallCard";
+import { ConsultantModal } from "./ConsultantModal";
 
 const STAGES: EnquiryStage[] = ["qualification", "selection", "inspection"];
 const MAX_MESSAGE_LENGTH = 2000;
@@ -159,6 +160,7 @@ export function EnquiryThread({
   const userId = user?._id;
   const [events, setEvents] = useState<ThreadEvent[]>(enquiry.events);
   const [loading, setLoading] = useState(true);
+  const [consultantOpen, setConsultantOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [realtimeOnline, setRealtimeOnline] = useState<boolean | null>(null);
@@ -358,13 +360,15 @@ export function EnquiryThread({
               {isClosed ? closedLabel : stage}
             </span>
           )}
+
 <ThreadMenu
-  propertyTitle={enquiry.propertyTitle}
   hasCallSummary={!!callRow}
+  onGetConsultant={isAgentSide ? undefined : () => setConsultantOpen(true)}
   onReportChat={onReportChat}
   onFlagCallSummary={onFlagCallSummary}
   onDeleteCallSummary={onDeleteCallSummary}
 />
+
         </div>
       </header>
 
@@ -561,6 +565,11 @@ function CallCard({
           </div>
         )}
       </div>
+      <ConsultantModal
+        open={consultantOpen}
+        enquiryId={enquiry.id}
+        onClose={() => setConsultantOpen(false)}
+      />
     </div>
   );
 }
@@ -695,6 +704,7 @@ type MenuItem = {
 interface ThreadMenuProps {
   propertyTitle: string;
   hasCallSummary: boolean;
+  onGetConsultant?: () => void;
   onReportChat?: () => void;
   onFlagCallSummary?: () => void;
   onDeleteCallSummary?: () => void;
@@ -704,6 +714,7 @@ function ThreadMenu({
   propertyTitle,
   hasCallSummary,
   onReportChat,
+  onGetConsultant,
   onFlagCallSummary,
   onDeleteCallSummary,
 }: ThreadMenuProps) {
@@ -729,13 +740,9 @@ function ThreadMenu({
   }, [open]);
 
   const items: MenuItem[] = [
-    {
-      label: "Get a legal consultant",
-      icon: LuScale,
-      href: `${MARKETING_SITE_URL}/consultants?${new URLSearchParams({
-        property: propertyTitle,
-      }).toString()}`,
-    },
+    ...(onGetConsultant
+      ? [{ label: "Get a legal consultant", icon: LuScale, onSelect: onGetConsultant }]
+      : []),
     ...(hasCallSummary && onFlagCallSummary
       ? [{ label: "Something's wrong", icon: LuTriangleAlert, onSelect: onFlagCallSummary }]
       : []),
