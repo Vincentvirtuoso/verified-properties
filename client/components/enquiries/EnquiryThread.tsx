@@ -364,6 +364,7 @@ export function EnquiryThread({
 <ThreadMenu
   hasCallSummary={!!callRow}
   onGetConsultant={isAgentSide ? undefined : () => setConsultantOpen(true)}
+  propertyTitle={enquiry.propertyTitle}
   onReportChat={onReportChat}
   onFlagCallSummary={onFlagCallSummary}
   onDeleteCallSummary={onDeleteCallSummary}
@@ -444,6 +445,11 @@ export function EnquiryThread({
           error={error}
         />
       )}
+    <ConsultantModal
+        open={consultantOpen}
+        enquiryId={enquiry.id}
+        onClose={() => setConsultantOpen(false)}
+      />
     </div>
   );
 }
@@ -565,11 +571,6 @@ function CallCard({
           </div>
         )}
       </div>
-      <ConsultantModal
-        open={consultantOpen}
-        enquiryId={enquiry.id}
-        onClose={() => setConsultantOpen(false)}
-      />
     </div>
   );
 }
