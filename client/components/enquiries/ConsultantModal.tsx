@@ -31,6 +31,7 @@ const REQUEST_REASONS = [
 ];
 
 const CONSENT_TEMPLATE_VERSION = "consent-v1";
+const COMING_SOON = true;
 
 type SortOption = "best" | "name";
 type Step = "list" | "consent";
@@ -61,7 +62,7 @@ export function ConsultantModal({ open, onClose, enquiryId }: ConsultantModalPro
 
   // Reset and load when the modal opens.
   useEffect(() => {
-    if (!open) return;
+    if (!open || COMING_SOON) return;
 
     setStep("list");
     setSelected(null);
@@ -132,6 +133,30 @@ export function ConsultantModal({ open, onClose, enquiryId }: ConsultantModalPro
 
   const selectClass =
     "w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring";
+
+  if (COMING_SOON) {
+  return (
+    <Modal open={open} onClose={onClose}>
+      <div className="space-y-3 p-6 text-center">
+        <LuScale className="mx-auto h-8 w-8 text-primary" />
+        <p className="text-base font-bold text-foreground">
+          Legal consultants are coming soon
+        </p>
+        <p className="text-sm leading-relaxed text-muted">
+          Soon you'll be able to request a verified legal consultant to review
+          the property documents for this enquiry.
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+        >
+          Got it
+        </button>
+      </div>
+    </Modal>
+  );
+}
 
   return (
     <Modal open={open} onClose={onClose}>
