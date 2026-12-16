@@ -52,6 +52,8 @@ export interface SidebarLink {
   slot?: SidebarSlot;
   isActive?: (pathname: string) => boolean;
   disabled?: boolean;
+  /** Renders a "Coming soon" badge. The link still navigates unless `disabled` is also set. */
+  comingSoon?: boolean;
 }
 
 function getRoleLinks(
@@ -189,6 +191,8 @@ function getRoleLinks(
           label: "Analytics",
           icon: <FiBarChart2 />,
           category: "Management",
+          comingSoon: true,
+          disabled: true,
           ...withSlot(
             data.analyticsIsNew ? labelSlot("New", "info") : undefined,
           ),
@@ -237,6 +241,8 @@ function getRoleLinks(
           label: "Analytics",
           icon: <FiBarChart2 />,
           category: "Management",
+          comingSoon: true,
+          disabled: true,
           ...withSlot(
             data.analyticsIsNew ? labelSlot("New", "info") : undefined,
           ),
@@ -362,6 +368,12 @@ function SlotBadge({
   );
 }
 
+const ComingSoonBadge = () => (
+  <span className="shrink-0 rounded-full border border-border bg-muted/20 px-2 py-0.5 text-[10px] font-medium text-muted">
+    Coming soon
+  </span>
+);
+
 interface NavItemProps {
   link: SidebarLink;
   active: boolean;
@@ -370,16 +382,16 @@ interface NavItemProps {
 }
 
 const NavItem = ({ link, active, collapsed, onClose }: NavItemProps) => {
-  const { href, label, icon, slot, disabled } = link;
+  const { href, label, icon, slot, disabled, comingSoon } = link;
 
   const sharedClasses = `group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
     collapsed ? "justify-center" : "justify-start"
   } ${
     disabled
-      ? "pointer-events-none opacity-40"
-      : active
-        ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
-        : "text-sidebar-foreground hover:bg-inverse"
+  ? "cursor-not-allowed opacity-40"
+  : active
+    ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
+    : "text-sidebar-foreground hover:bg-inverse"
   }`;
 
   const inner = (
@@ -394,7 +406,11 @@ const NavItem = ({ link, active, collapsed, onClose }: NavItemProps) => {
 
       {!collapsed && <span className="flex-1 truncate">{label}</span>}
 
-      {slot && <SlotBadge slot={slot} active={active} collapsed={collapsed} />}
+      {comingSoon ? (
+  !collapsed && <ComingSoonBadge />
+) : (
+  slot && <SlotBadge slot={slot} active={active} collapsed={collapsed} />
+)}
 
       {active && !collapsed && (
         <motion.div
