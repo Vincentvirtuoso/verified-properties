@@ -197,7 +197,7 @@ export async function updateEnquiryStage(
 export async function createEnquiry(
   input: { propertyId: string; name: string; phone: string; message: string },
   client?: SupabaseClient,
-): Promise<string> {
+): Promise<{ id: string; callQueued: boolean }> {
   const supabase = client ?? createClient();
   const { data, error } = await supabase.rpc("create_enquiry", {
     _listing_id: input.propertyId,
@@ -206,7 +206,9 @@ export async function createEnquiry(
     _message: input.message,
   });
   if (error) throw error;
-  return data as string;
+
+  const row = data as { enquiry_id: string; call_queued: boolean };
+  return { id: row.enquiry_id, callQueued: row.call_queued };
 }
 
 /** The buyer's active enquiry on a listing, if any (create_enquiry reuses it). */
