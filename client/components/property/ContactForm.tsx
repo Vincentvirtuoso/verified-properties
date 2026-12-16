@@ -4,14 +4,15 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { z } from "zod";
+import { motion } from "framer-motion";
+import { RiSendPlane2Line, RiCheckLine } from "react-icons/ri";
+import { LuPhoneCall } from "react-icons/lu";
+
 import { useAuth } from "@/contexts/AuthContext";
 import {
   createEnquiry,
   findActiveEnquiry,
 } from "@affilhomes/shared/supabase/enquiries";
-import { motion } from "framer-motion";
-import { RiSendPlane2Line, RiCheckLine } from "react-icons/ri";
-import { LuPhoneCall } from "react-icons/lu";
 import { normalizeNigerianPhone } from "@/utils";
 import { AiCallCard } from "../enquiries/AiCallCard";
 
@@ -41,6 +42,41 @@ const enquirySchema = z.object({
     .max(2000, "Message is too long"),
 });
 
+type ContactState =
+  | "own-listing"
+  | "unverified-email"
+  | "needs-phone"
+  | "call-ready";
+
+function getContactState(args: {
+  isOwnListing: boolean;
+  emailVerified: boolean;
+  phoneVerifiedAsEntered: boolean;
+}): ContactState {
+  if (args.isOwnListing) return "own-listing";
+  if (!args.emailVerified) return "unverified-email";
+  if (!args.phoneVerifiedAsEntered) return "needs-phone";
+  return "call-ready";
+}
+
+const PRE_SEND_SUBTITLE: Record<ContactState, string> = {
+  "own-listing": "This is your listing, so you can't enquire about it.",
+  "unverified-email": "Verify your email to send an enquiry.",
+  "needs-phone":
+    "Send your message now. Verify your phone to also get a call from our virtual assistant.",
+  "call-ready":
+    "After you send, our virtual assistant will call the number you entered to answer questions about this property.",
+};
+
+const SENT_CALLED =
+  "Our virtual assistant is calling the number you gave. If you miss the call, you can talk to the assistant below.";
+
+const SENT_NOT_CALLED =
+  "The agent has your message and will reply in your enquiries.";
+
+const SENT_VERIFY_PHONE =
+  "Verify your phone to get a call from our virtual assistant next time.";
+
 export default function ContactForm({
   propertyId,
   propertyTitle,
@@ -50,10 +86,15 @@ export default function ContactForm({
   const { user, isLoading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+
   const [sent, setSent] = useState(false);
   const [sentWithCall, setSentWithCall] = useState(false);
+  const [sentNeedsPhone, setSentNeedsPhone] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [enquiryId, setEnquiryId] = useState<string | null>(null);
+  const [checkedFor, setCheckedFor] = useState<string | null>(null);
+  const [touched, setTouched] = useState({ name: false, phone: false });
   const [form, setForm] = useState<{
     name: string | null;
     phone: string | null;
@@ -64,15 +105,14 @@ export default function ContactForm({
     phone: null,
     message: `Hi, I'm interested in "${propertyTitle}". Please contact me.`,
   });
-  const callChannel = process.env.NEXT_PUBLIC_AI_CALL_CHANNEL ?? "off";
-  const [enquiryId, setEnquiryId] = useState<string | null>(null);
-  const [checkedFor, setCheckedFor] = useState<string | null>(null);
+
   const checkKey = user?._id ? `${user._id}:${propertyId}` : null;
   const checking = isLoading || (!!checkKey && checkedFor !== checkKey);
 
   useEffect(() => {
     if (!checkKey || !user?._id) return;
     let cancelled = false;
+
     findActiveEnquiry(propertyId, user._id)
       .then((id) => {
         if (!cancelled) setEnquiryId(id);
@@ -81,13 +121,12 @@ export default function ContactForm({
       .finally(() => {
         if (!cancelled) setCheckedFor(checkKey);
       });
+
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkKey]);
-
-  const [touched, setTouched] = useState({ name: false, phone: false });
 
   useEffect(() => {
     if (isLoading || !user) return;
@@ -107,17 +146,22 @@ export default function ContactForm({
   };
 
   const emailVerified = !!user?.isEmailVerified;
+  const normalizedEntered = normalizeNigerianPhone(values.phone);
   const phoneVerifiedAsEntered =
     !!user?.isPhoneVerified &&
-    normalizeNigerianPhone(values.phone) !== null &&
-    normalizeNigerianPhone(values.phone) === normalizeNigerianPhone(user.phone);
+    normalizedEntered !== null &&
+    normalizedEntered === normalizeNigerianPhone(user.phone);
 
   const isOwnListing =
     !!user &&
     (user._id === ownerId ||
       (!!listingCompanyId && user.companyId?._id === listingCompanyId));
 
-  const willCall = emailVerified && phoneVerifiedAsEntered && !isOwnListing;
+  const contactState = getContactState({
+    isOwnListing,
+    emailVerified,
+    phoneVerifiedAsEntered,
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -141,9 +185,13 @@ export default function ContactForm({
 
     setSubmitting(true);
     try {
-      const id = await createEnquiry({ propertyId, ...parsed.data });
+      const { id, callQueued } = await createEnquiry({
+        propertyId,
+        ...parsed.data,
+      });
       setEnquiryId(id);
-      setSentWithCall(willCall);
+      setSentWithCall(callQueued);
+      setSentNeedsPhone(!phoneVerifiedAsEntered);
       setSent(true);
     } catch {
       setError("We couldn't send your enquiry. Please try again.");
@@ -154,14 +202,8 @@ export default function ContactForm({
 
   const subtitle =
     enquiryId && !sent
-      ? "You already have an enquiry open for this property"
-      : !emailVerified
-        ? "Verify your email to send an enquiry"
-        : willCall && callChannel === "browser"
-          ? "Talk to an AI assistant right after you submit"
-          : willCall && callChannel === "phone"
-            ? "An assistant calls you back moments after you submit"
-            : "The agent will follow up by email";
+      ? "You already have an enquiry open for this property."
+      : PRE_SEND_SUBTITLE[contactState];
 
   return (
     <motion.div
@@ -173,13 +215,13 @@ export default function ContactForm({
       <div className="p-5">
         <div className="mb-4">
           <p className="text-sm font-bold text-foreground">Send Enquiry</p>
-          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <LuPhoneCall className="h-3.5 w-3.5 text-primary shrink-0" />
-            {subtitle}
+          <p className="mt-1 flex items-start gap-1.5 text-xs leading-relaxed text-muted">
+            <LuPhoneCall className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>{subtitle}</span>
           </p>
         </div>
 
-        {isOwnListing ? (
+        {contactState === "own-listing" ? (
           <p className="text-sm text-muted">
             This is your listing, so you can't enquire about it.
           </p>
@@ -194,18 +236,28 @@ export default function ContactForm({
               <RiCheckLine className="h-4 w-4 text-success" /> Enquiry sent
             </p>
             <p className="text-muted">
-              {sentWithCall && callChannel === "phone"
-                ? "An assistant will call you shortly. The agent has your message and number."
-                : sentWithCall && callChannel === "browser"
-                  ? "The agent has your message and number. You can talk to our AI assistant below."
-                  : "The agent has your message and will follow up by email."}
+              {sentWithCall ? SENT_CALLED : SENT_NOT_CALLED}
+              {!sentWithCall && sentNeedsPhone && (
+                <>
+                  {" "}
+                  {SENT_VERIFY_PHONE}
+                </>
+              )}
             </p>
-            {callChannel === "browser" && enquiryId && (
-              <AiCallCard enquiryId={enquiryId} />
+
+            {sentWithCall && enquiryId && <AiCallCard enquiryId={enquiryId} />}
+
+            {!sentWithCall && sentNeedsPhone && (
+              <Link
+                href="/verification"
+                className="inline-block font-semibold text-primary hover:underline"
+              >
+                Verify my phone
+              </Link>
             )}
-            {/* TODO: switch user to viewer when user sends enquiry and activeRole=agent */}
+
             <Link
-              href="/enquiries"
+              href={enquiryId ? `/enquiries?enquiry=${enquiryId}` : "/enquiries"}
               className="inline-block font-semibold text-primary hover:underline"
             >
               View my enquiries
@@ -221,7 +273,7 @@ export default function ContactForm({
               The agent has your message. Pick up the conversation where you
               left off.
             </p>
-            {callChannel === "browser" && <AiCallCard enquiryId={enquiryId} />}
+            <AiCallCard enquiryId={enquiryId} />
             <Link
               href={`/enquiries?enquiry=${enquiryId}`}
               className="flex w-full items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
@@ -244,7 +296,7 @@ export default function ContactForm({
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-muted mb-1.5">
+              <label className="mb-1.5 block text-xs font-semibold text-muted">
                 Your Name
               </label>
               <input
@@ -256,11 +308,12 @@ export default function ContactForm({
                   setForm({ ...form, name: e.target.value });
                 }}
                 placeholder="John Doe"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-all"
+                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground transition-all placeholder:text-muted focus:border-transparent focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-muted mb-1.5">
+              <label className="mb-1.5 block text-xs font-semibold text-muted">
                 Phone Number
               </label>
               <input
@@ -272,23 +325,24 @@ export default function ContactForm({
                   setForm({ ...form, phone: e.target.value });
                 }}
                 placeholder="+234 800 000 0000"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-all"
+                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground transition-all placeholder:text-muted focus:border-transparent focus:outline-none focus:ring-2 focus:ring-ring"
               />
-              {user && emailVerified && !phoneVerifiedAsEntered && (
-                <p className="mt-1.5 text-xs text-muted">
-                  The agent will follow up by email.{" "}
+              {contactState === "needs-phone" && (
+                <p className="mt-1.5 text-xs leading-relaxed text-muted">
                   <Link
                     href="/verification"
                     className="font-semibold text-primary hover:underline"
                   >
-                    Verify this phone
+                    Verify this number
                   </Link>{" "}
-                  to get an assistant call. Calls go to Nigerian numbers only.
+                  to get a call from our virtual assistant about this property.
+                  Calls go to Nigerian numbers only.
                 </p>
               )}
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-muted mb-1.5">
+              <label className="mb-1.5 block text-xs font-semibold text-muted">
                 Message
               </label>
               <textarea
@@ -299,36 +353,24 @@ export default function ContactForm({
                   setTouched((t) => ({ ...t, message: true }));
                   setForm({ ...form, message: e.target.value });
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-all resize-none"
+                className="w-full resize-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground transition-all placeholder:text-muted focus:border-transparent focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
             {error && <p className="text-xs text-destructive">{error}</p>}
+
             <motion.button
               type="submit"
               disabled={submitting}
-              className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-semibold text-sm transition-all duration-300 ${
-                sent
-                  ? "bg-success text-success-foreground"
-                  : "bg-primary hover:bg-primary/90 text-primary-foreground"
-              }`}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all duration-300 hover:bg-primary/90 disabled:opacity-60"
               whileTap={{ scale: 0.98 }}
             >
-              {sent ? (
-                <>
-                  <RiCheckLine size={16} />
-                  Message Sent!
-                </>
-              ) : (
-                <>
-                  <RiSendPlane2Line size={16} />
-                  {submitting
-                    ? "Sending..."
-                    : user
-                      ? "Send Message"
-                      : "Sign in to send"}
-                </>
-              )}
+              <RiSendPlane2Line size={16} />
+              {submitting
+                ? "Sending..."
+                : user
+                  ? "Send Message"
+                  : "Sign in to send"}
             </motion.button>
           </form>
         )}
