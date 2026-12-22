@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useCallback, useId, useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion, Variants } from "framer-motion";
 import { LuArrowRight, LuTag, LuClock, LuSearchX } from "react-icons/lu";
@@ -8,20 +8,26 @@ import Countdown from "@affilhomes/shared/ui/Countdown";
 import { Button } from "@affilhomes/shared/ui/Button";
 import { PropertyCard } from "../property/PropertyCard";
 import { PopulatedProperty } from "@affilhomes/shared/types";
+import { useFeaturedData } from "@/hooks/useFeaturedData";
+import type { FeaturedCampaign } from "@affilhomes/shared/supabase";
 
 interface FeaturedPropertiesProps {
   isLoading: boolean;
   propertyError: string | null;
   properties: PopulatedProperty[];
+  campaign: FeaturedCampaign;
 }
 
 export const FeaturedProperties = ({
   isLoading,
   properties,
   propertyError,
+  campaign,
 }: FeaturedPropertiesProps) => {
   const shouldReduceMotion = useReducedMotion();
   const headingId = useId();
+  const [campaignEnded, setCampaignEnded] = useState(false);
+  const handleEnd = useCallback(() => setCampaignEnded(true), []);
 
   const container: Variants = {
     hidden: { opacity: 0 },
@@ -43,8 +49,8 @@ export const FeaturedProperties = ({
     },
   };
 
-  const date = new Date();
-  date.setDate(date.getDate() + 7);
+  const showTimer = Boolean(campaign.endsAt) && !campaignEnded;
+  const offerOver = campaignEnded || properties.length === 0;
 
   return (
     <section
@@ -75,21 +81,25 @@ export const FeaturedProperties = ({
                 </p>
               </div>
             </div>
-
-            <div
-              role="timer"
-              aria-live="polite"
-              aria-label="Time remaining on featured prices"
-              className="w-full lg:w-auto"
-            >
-              <p className="mb-3 flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted lg:justify-start">
-                <LuClock aria-hidden="true" className="text-sm" />
-                These prices end in
-              </p>
-              <div className="flex justify-center lg:justify-start">
-                <Countdown targetDate={date.toLocaleDateString()} />
+            {showTimer && (
+              <div
+                role="timer"
+                aria-label="Time remaining on featured prices"
+                className="w-full lg:w-auto"
+              >
+                <p className="mb-3 flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted lg:justify-start">
+                  <LuClock aria-hidden="true" className="text-sm" />
+                  These prices end in
+                </p>
+                <div className="flex justify-center lg:justify-start">
+                  <Countdown
+                    endsAt={campaign.endsAt!}
+                    serverOffsetMs={campaign.serverOffsetMs}
+                    onEnd={handleEnd}
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
 

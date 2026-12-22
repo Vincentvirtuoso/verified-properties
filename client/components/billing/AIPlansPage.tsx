@@ -12,7 +12,12 @@ import { LuCheck, LuLock, LuPhone, LuSparkles } from "react-icons/lu";
 import { Breadcrumbs } from "@/components/common/BreadCrumbs";
 
 import { createClient } from "@affilhomes/shared/supabase/client";
-import { Button, VerifiedBadge } from "@affilhomes/shared/ui";
+import {
+  Button,
+  Checkbox,
+  RadioGroup,
+  VerifiedBadge,
+} from "@affilhomes/shared/ui";
 import { Alert } from "@affilhomes/shared/ui/Alert";
 import { Skeleton } from "@affilhomes/shared/ui/Skeleton";
 import { cn } from "@/lib/utils";
@@ -64,8 +69,6 @@ interface AIPlansPageProps {
   listings?: ListingPreview[];
   agent?: AgentPreview;
 }
-
-
 
 type SimQA = {
   question: string;
@@ -354,32 +357,44 @@ export function AIPlansPage({
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-14">
+    <div className="mx-auto max-w-6xl space-y-10">
       <Breadcrumbs items={breadcrumbs} />
 
-      {/* 1. Outcome headline */}
-      <header className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-            AI calling
-          </span>
-          {verified && <VerifiedBadge size="md" />}
+      {/* Header */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+              AI Assistant
+            </span>
+            {verified && <VerifiedBadge size="md" />}
+          </div>
+
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            AI enquiry assistant
+          </h1>
+
+          <p className="max-w-2xl text-sm leading-relaxed text-muted">
+            Review your assistant, see how it handles property enquiries, and
+            manage your subscription.
+          </p>
         </div>
-        <h1 className="max-w-3xl text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          Every enquiry on your listings gets a response, while you're busy.
-        </h1>
-        <p className="max-w-2xl text-base leading-relaxed text-muted">
-          Your AI assistant answers seekers about your properties, using the
-          details you publish, and passes serious buyers to you with a summary.
-          Set it up once, check how it responds, then go live.
-        </p>
+
+        <a
+          href="#plans"
+          className="inline-flex w-fit items-center justify-center rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        >
+          {live ? "View plans" : "Choose a plan"}
+        </a>
       </header>
 
+      {/* Payment feedback */}
       {confirming && (
         <Alert>
           Confirming your payment. This usually takes a few seconds.
         </Alert>
       )}
+
       {timedOut && (
         <Alert variant="warning">
           <div className="space-y-1">
@@ -394,270 +409,421 @@ export function AIPlansPage({
         </Alert>
       )}
 
-      {/* Subscription status, shown only once a plan is live */}
-      {live && currentTier && (
-        <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Your plan
-            </p>
-            <p className="text-lg font-semibold text-foreground">
-              {AI_TIERS[currentTier].name}
-              {sub?.status === "trialing" && " (free trial)"}
-            </p>
-            <p className="text-sm text-muted">
-              {sub?.status === "trialing"
-                ? `Trial ends ${fmt(sub.trial_ends_at!)}. Chat only until you subscribe.`
-                : sub?.status === "active"
-                  ? `Renews ${fmt(sub.current_period_end!)}.`
-                  : sub?.status === "canceled"
-                    ? `Ends ${fmt(sub.current_period_end!)}.`
-                    : `Your plan stays on until ${fmt(sub!.grace_until!)}, then it stops.`}
-            </p>
-          </div>
-          {canManage && sub?.status !== "canceled" && (
-            <p className="text-xs text-muted">
-              Manage billing on the subscription page.
-            </p>
-          )}
-        </section>
-      )}
+      {/* Dashboard overview */}
+      <section id="overview" className="scroll-mt-24 space-y-4">
+        <div className="grid gap-4 md:grid-cols-[1.2fr_0.8fr]">
+          {/* Subscription overview */}
+          <article className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted">
+                  Subscription
+                </p>
 
-      {/* 2. Setup flow with simulation */}
-      <section className="space-y-6">
-        <div className="space-y-1">
+                <h2 className="text-xl font-semibold text-foreground">
+                  {live && currentTier
+                    ? AI_TIERS[currentTier].name
+                    : "No active plan"}
+                </h2>
+              </div>
+
+              <span
+                className={cn(
+                  "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium",
+                  live
+                    ? "bg-success/10 text-success"
+                    : "bg-muted/10 text-muted",
+                )}
+              >
+                {sub?.status === "trialing"
+                  ? "Free trial"
+                  : sub?.status === "active"
+                    ? "Active"
+                    : sub?.status === "past_due"
+                      ? "Payment overdue"
+                      : sub?.status === "canceled"
+                        ? "Canceled"
+                        : "Not subscribed"}
+              </span>
+            </div>
+
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              {sub?.status === "trialing"
+                ? `Your trial ends ${fmt(sub.trial_ends_at!)}. AI chat is available during the trial.`
+                : sub?.status === "active"
+                  ? `Your subscription renews ${fmt(sub.current_period_end!)}.`
+                  : sub?.status === "canceled"
+                    ? `Your access ends ${fmt(sub.current_period_end!)}.`
+                    : sub?.status === "past_due"
+                      ? `Your plan remains available until ${fmt(sub!.grace_until!)}, then access stops.`
+                      : "Choose a subscription to start using your AI enquiry assistant."}
+            </p>
+
+            {live && canManage && sub?.status !== "canceled" && (
+              <p className="mt-4 text-xs text-muted">
+                Billing can be managed from your subscription page.
+              </p>
+            )}
+          </article>
+
+          {/* Listing overview */}
+          <article className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted">
+              Property listings
+            </p>
+
+            <div className="mt-2 flex items-end gap-2">
+              <span className="text-3xl font-semibold tracking-tight text-foreground">
+                {listings.length}
+              </span>
+              <span className="pb-1 text-sm text-muted">
+                available to preview
+              </span>
+            </div>
+
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              Your assistant uses listing information to respond to property
+              enquiries.
+            </p>
+
+            {listings.length > 0 && (
+              <p className="mt-4 text-xs text-muted">
+                Currently previewing:{" "}
+                <span className="font-medium text-foreground">
+                  {selectedListing?.title ?? "Select a property below"}
+                </span>
+              </p>
+            )}
+          </article>
+        </div>
+      </section>
+
+      {/* Section navigation */}
+      <nav
+        aria-label="AI assistant sections"
+        className="sticky top-0 z-20 -mx-4 border-y border-border bg-background/95 px-4 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-3"
+      >
+        <div className="flex gap-6 overflow-x-auto">
+          {[
+            ["overview", "Overview"],
+            ["configuration", "Configuration"],
+            ["preview", "Preview"],
+            ["plans", "Plans"],
+          ].map(([id, label]) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              className="shrink-0 border-b-2 border-transparent py-3.5 text-sm font-medium text-muted transition-colors hover:border-primary hover:text-foreground"
+            >
+              {label}
+            </a>
+          ))}
+        </div>
+      </nav>
+
+      {/* Configuration */}
+      <section id="configuration" className="scroll-mt-24 space-y-5">
+        <div>
           <h2 className="text-xl font-semibold text-foreground">
-            Set up your agent in five steps
+            Assistant configuration
           </h2>
-          <p className="text-sm text-muted">
-            Here is how your agent comes together, using your own listings.
+          <p className="mt-1 text-sm text-muted">
+            Review the information and capabilities that shape your assistant.
           </p>
         </div>
 
-        <ol className="space-y-4">
-          {/* Step 1: listings */}
-          <FlowStep
-            n={1}
-            title="Connect your listings"
-            body={`${listings.length} live listing${listings.length === 1 ? "" : "s"} can be shown to your agent.`}
-          >
-            <ul className="flex flex-wrap gap-2">
-              {listings.slice(0, 4).map((l) => (
-                <li key={l.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedListingId(l.id)}
-                    className={cn(
-                      "rounded-full border px-3 py-1 text-xs transition-colors",
-                      selectedListingId === l.id
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-border text-muted hover:border-primary/40",
-                    )}
-                  >
-                    {l.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </FlowStep>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Property selection */}
+          <article className="rounded-2xl border border-border bg-card p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Property information
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  Select a listing to use in the assistant preview.
+                </p>
+              </div>
 
-          {/* Step 2: agent setup */}
-          <FlowStep
-            n={2}
-            title="Set your agent's name and role"
-            body="Your agent introduces itself on every call, with the disclosure included."
-          >
-            <div className="rounded-xl bg-muted/5 p-4 text-sm leading-relaxed text-foreground">
-              <p>
+              <span className="rounded-full bg-muted/10 px-2.5 py-1 text-xs text-muted">
+                {listings.length} listings
+              </span>
+            </div>
+
+            {listings.length > 0 ? (
+              <RadioGroup
+                name="property-informations"
+                className="mt-4"
+                options={listings.map((listing) => ({
+                  value: listing.id,
+                  label: listing.title,
+                  description: listing.location || "Location not provided",
+                }))}
+                value={selectedListingId as string}
+                onChange={setSelectedListingId}
+              />
+            ) : (
+              <div className="mt-4 rounded-xl bg-muted/5 p-4">
+                <p className="text-sm font-medium text-foreground">
+                  No listings available
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  Add a live property listing to preview how the assistant
+                  responds to buyer enquiries.
+                </p>
+              </div>
+            )}
+          </article>
+
+          {/* Assistant identity */}
+          <article className="rounded-2xl border border-border bg-card p-5">
+            <h3 className="text-sm font-semibold text-foreground">
+              Assistant identity
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              This is how your assistant introduces itself.
+            </p>
+
+            <div className="mt-4 rounded-xl bg-muted/5 p-4">
+              <div className="mb-3 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <LuSparkles className="h-4 w-4" />
+                </div>
+
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {agent.name}
+                  </p>
+                  <p className="text-xs text-muted">{agent.role}</p>
+                </div>
+              </div>
+
+              <p className="text-sm leading-relaxed text-foreground">
                 Hello, I'm {agent.name}, the {agent.role}, calling on behalf of{" "}
                 {agent.companyName}. {AI_DISCLOSURE}
               </p>
             </div>
+
             {!AI_TIERS[previewTier].customIntroTemplates && (
-              <LockedNote text="Custom intro wording is available on Growth and Business." />
+              <div className="mt-3">
+                <LockedNote text="Custom introduction wording is available on Growth and Business." />
+              </div>
             )}
-          </FlowStep>
+          </article>
 
-          {/* Step 3: teach */}
-          <FlowStep
-            n={3}
-            title="Teach it your properties"
-            body="FAQs are included on every plan. Documents, like brochures and floor plans, are on Growth and Business."
-          >
+          {/* Training */}
+          <article className="rounded-2xl border border-border bg-card p-5 lg:col-span-2">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Property knowledge
+                </h3>
+                <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted">
+                  The assistant uses property information and FAQs to respond to
+                  enquiries. Additional document training depends on your plan.
+                </p>
+              </div>
+
+              <span className="w-fit rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
+                FAQ training included
+              </span>
+            </div>
+
             {!AI_TIERS[previewTier].documentTraining && (
-              <LockedNote text="Upload documents so the agent can answer detailed questions. Available on Growth and Business." />
+              <div className="mt-4">
+                <LockedNote text="Document training for brochures and floor plans is available on Growth and Business." />
+              </div>
             )}
-          </FlowStep>
 
-          {/* Step 4: simulation */}
-          <FlowStep
-            n={4}
-            title="See how it responds"
-            body="A preview built from your listing details. This is a simulation, not a live call. Live answers come from your subscribed agent."
-          >
-            {!selectedListing && (
-              <p className="text-sm text-muted">
-                Add a live listing to see how your agent would answer seekers
-                about it.
+            {AI_TIERS[previewTier].documentTraining && (
+              <p className="mt-4 text-xs text-muted">
+                Your selected plan supports document training.
               </p>
             )}
+          </article>
+        </div>
+      </section>
 
-            {selectedListing && (
-              <div className="overflow-hidden rounded-2xl border border-border bg-card">
-                {/* Preview header */}
-                <div className="flex items-center justify-between border-b border-border p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                      <LuSparkles className="h-5 w-5" />
-                    </div>
+      {/* Assistant preview */}
+      <section id="preview" className="scroll-mt-24 space-y-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-xl font-semibold text-foreground">
+              Test your assistant
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Explore sample responses using your selected property.
+            </p>
+          </div>
 
-                    <div>
-                      <p className="text-sm font-semibold text-foreground">
-                        Agent preview
-                      </p>
-                      <p className="text-xs text-muted">
-                        Simulated buyer conversation
-                      </p>
-                    </div>
-                  </div>
+          <span className="w-fit rounded-full border border-border px-3 py-1 text-xs text-muted">
+            Simulation · Not a live conversation
+          </span>
+        </div>
 
-                  <span className="rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
-                    Preview mode
-                  </span>
+        {selectedListing ? (
+          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <LuSparkles className="h-5 w-5" />
                 </div>
 
-                <div className="grid md:grid-cols-[220px_1fr]">
-                  {/* Buyer questions */}
-                  <div className="space-y-2 border-b border-border p-3 md:border-b-0 md:border-r">
-                    <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                      Buyer questions
-                    </p>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">
+                    {agent.name}
+                  </p>
+                  <p className="truncate text-xs text-muted">
+                    Previewing {selectedListing.title}
+                  </p>
+                </div>
+              </div>
 
-                    {simulation.map((qa, index) => (
-                      <button
-                        key={qa.question}
-                        type="button"
-                        onClick={() => setActiveSimulationIndex(index)}
-                        className={cn(
-                          "w-full rounded-xl px-3 py-3 text-left text-xs leading-relaxed transition-colors",
-                          activeSimulationIndex === index
-                            ? "bg-primary/10 font-medium text-primary"
-                            : "text-muted hover:bg-muted/10 hover:text-foreground",
-                        )}
-                      >
-                        {qa.question}
-                      </button>
-                    ))}
+              <span className="text-xs text-muted">
+                Sample buyer conversation
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-[250px_minmax(0,1fr)]">
+              {/* Questions */}
+              <aside className="border-b border-border p-3 md:border-b-0 md:border-r">
+                <p className="px-2 py-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                  Buyer questions
+                </p>
+
+                <div className="flex gap-2 whitespace-nowrap overflow-x-auto">
+                  {simulation.map((qa, index) => (
+                    <button
+                      key={qa.question}
+                      type="button"
+                      onClick={() => setActiveSimulationIndex(index)}
+                      aria-pressed={activeSimulationIndex === index}
+                      className={cn(
+                        "min-w-48 rounded-xl px-3 py-3 text-left text-xs leading-relaxed transition-colors md:min-w-0",
+                        activeSimulationIndex === index
+                          ? "bg-primary/10 font-medium text-primary"
+                          : "text-muted hover:bg-muted/10 hover:text-foreground",
+                      )}
+                    >
+                      {qa.question}
+                    </button>
+                  ))}
+                </div>
+              </aside>
+
+              {/* Conversation */}
+              <div className="flex min-h-80 flex-col justify-between bg-muted/2.5 p-4 sm:p-6">
+                <div className="space-y-6">
+                  <div className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-sm text-primary-foreground">
+                      {simulation[activeSimulationIndex]?.question}
+                    </div>
                   </div>
 
-                  {/* Conversation */}
-                  <div className="flex min-h-75 flex-col justify-between bg-muted/2.5 p-4 sm:p-6">
-                    <div className="space-y-5">
-                      <div className="flex justify-end">
-                        <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-sm text-primary-foreground">
-                          {simulation[activeSimulationIndex]?.question}
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                          <LuSparkles className="h-4 w-4" />
-                        </div>
-
-                        <div className="max-w-[90%] space-y-2">
-                          <p className="text-xs font-medium text-muted">
-                            {agent.name}
-                          </p>
-
-                          <div className="rounded-2xl rounded-tl-sm border border-border bg-card px-4 py-3">
-                            <p className="text-sm leading-7 text-foreground">
-                              {simulation[activeSimulationIndex]?.answer}
-                            </p>
-                          </div>
-
-                          {AI_TIERS[previewTier].salesStyle && (
-                            <p className="text-xs text-primary">
-                              Suggested next step: Offer to arrange a viewing.
-                            </p>
-                          )}
-                        </div>
-                      </div>
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                      <LuSparkles className="h-4 w-4" />
                     </div>
 
-                    <div className="mt-8 flex items-center justify-between border-t border-border pt-4">
-                      <p className="text-xs text-muted">
-                        {activeSimulationIndex + 1} of {simulation.length}{" "}
-                        questions
+                    <div className="min-w-0 max-w-[90%] space-y-2">
+                      <p className="text-xs font-medium text-muted">
+                        {agent.name}
                       </p>
 
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={activeSimulationIndex === 0}
-                          onClick={() => setActiveSimulationIndex((i) => i - 1)}
-                          className="rounded-lg border border-border px-3 py-2 text-xs disabled:opacity-40"
-                        >
-                          Previous
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={
-                            activeSimulationIndex === simulation.length - 1
-                          }
-                          onClick={() => setActiveSimulationIndex((i) => i + 1)}
-                          className="rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-40"
-                        >
-                          Next question
-                        </button>
+                      <div className="rounded-2xl rounded-tl-sm border border-border bg-card px-4 py-3">
+                        <p className="text-sm leading-7 text-foreground">
+                          {simulation[activeSimulationIndex]?.answer}
+                        </p>
                       </div>
+
+                      {AI_TIERS[previewTier].salesStyle && (
+                        <p className="text-xs text-primary">
+                          Suggested next step: Offer to arrange a viewing.
+                        </p>
+                      )}
                     </div>
+                  </div>
+                </div>
+
+                <div className="mt-8 flex items-center justify-between gap-3 border-t border-border pt-4">
+                  <p className="text-xs text-muted">
+                    Question {activeSimulationIndex + 1} of {simulation.length}
+                  </p>
+
+                  <div className="flex gap-2">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      type="button"
+                      disabled={activeSimulationIndex === 0}
+                      onClick={() => setActiveSimulationIndex((i) => i - 1)}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      size="xs"
+                      type="button"
+                      disabled={activeSimulationIndex >= simulation.length - 1}
+                      onClick={() => setActiveSimulationIndex((i) => i + 1)}
+                    >
+                      Next
+                    </Button>
                   </div>
                 </div>
               </div>
-            )}
-            {!AI_TIERS[previewTier].salesStyle && (
-              <LockedNote text="Growth and Business agents follow up with a sales-style close, like offering a viewing. Starter keeps a neutral answer-and-stop style." />
-            )}
-          </FlowStep>
-
-          {/* Step 5: go live */}
-          <FlowStep
-            n={5}
-            title="Go live with Send Enquiry"
-            body="When a seeker sends an enquiry on a listing, the agent is triggered. Each conversation ends with a summary you can review."
-          >
-            <div className="flex items-start gap-3 rounded-xl bg-muted/5 p-4 text-sm text-muted">
-              <LuPhone className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              <p>
-                Dialling buyers' phones is coming with telephony. Until then,
-                enquiries are answered by the agent in the browser.
-              </p>
             </div>
-          </FlowStep>
-        </ol>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-border bg-card p-8 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <LuSparkles className="h-5 w-5" />
+            </div>
+
+            <h3 className="mt-4 text-sm font-semibold text-foreground">
+              Select a property to begin
+            </h3>
+            <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-muted">
+              Choose one of your available listings in Assistant configuration
+              to explore sample buyer questions and responses.
+            </p>
+
+            <a
+              href="#configuration"
+              className="mt-4 inline-flex text-sm font-medium text-primary hover:underline"
+            >
+              Choose a property
+            </a>
+          </div>
+        )}
+
+        {!AI_TIERS[previewTier].salesStyle && (
+          <LockedNote text="Growth and Business plans include sales-style follow-ups, such as offering to arrange a viewing. Starter uses a neutral answer-and-stop style." />
+        )}
       </section>
 
-      {/* 3. Tier comparison */}
-      <section className="space-y-6">
-        <div className="space-y-1">
+      {/* Plans */}
+      <section id="plans" className="scroll-mt-24 space-y-5">
+        <div>
           <h2 className="text-xl font-semibold text-foreground">
-            Choose a plan
+            Plans and pricing
           </h2>
-          <p className="text-sm text-muted">
-            All plans are billed monthly. Prices are in naira.
+          <p className="mt-1 text-sm text-muted">
+            Compare the available plans and choose what works for your business.
+            Prices are billed monthly in naira.
           </p>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 lg:grid-cols-3">
           {TIER_ORDER.map((t) => {
             const cfg = AI_TIERS[t];
             const isCurrent = live && currentTier === t;
+
             const isUpgrade =
               live &&
               currentTier !== null &&
               tierRank(t) > tierRank(currentTier) &&
               sub?.status === "active";
+
             const isBuyBusy = busy === `buy:${t}`;
             const isTrialBusy = busy === `trial:${t}`;
             const isUpgradeBusy = busy === `upgrade:${t}`;
@@ -666,28 +832,29 @@ export function AIPlansPage({
               <article
                 key={t}
                 className={cn(
-                  "relative flex flex-col rounded-2xl border bg-card p-6",
+                  "relative flex flex-col rounded-2xl border bg-card p-5 sm:p-6",
                   cfg.recommended && !isCurrent
                     ? "border-primary/60 ring-1 ring-primary/20"
                     : "border-border",
-                  isCurrent && "ring-1 ring-primary/30",
                 )}
               >
-                {cfg.recommended && (
-                  <span className="absolute -top-3 left-6 rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground">
-                    Recommended
-                  </span>
-                )}
-                {isCurrent && (
-                  <span className="absolute -top-3 right-6 rounded-full bg-success/10 px-3 py-1 text-[11px] font-semibold text-success">
-                    Your plan
-                  </span>
-                )}
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-foreground">
+                    {cfg.name}
+                  </h3>
 
-                <h3 className="text-base font-semibold text-foreground">
-                  {cfg.name}
-                </h3>
-                <div className="mt-3 flex flex-wrap items-baseline gap-1">
+                  {isCurrent ? (
+                    <span className="rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
+                      Current plan
+                    </span>
+                  ) : cfg.recommended ? (
+                    <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                      Recommended
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="mt-4 flex items-baseline gap-1">
                   <span className="text-3xl font-semibold tracking-tight text-foreground">
                     {money(cfg.priceNaira)}
                   </span>
@@ -699,35 +866,39 @@ export function AIPlansPage({
                     {cfg.numbers} phone number{cfg.numbers > 1 ? "s" : ""}
                     <span className="text-muted"> (with telephony)</span>
                   </Feature>
+
                   <Feature>
                     {cfg.minutesPerMonth.toLocaleString("en-NG")} call minutes a
                     month
                   </Feature>
-                  <Feature>
-                    {cfg.simultaneousCalls} calls at the same time
-                  </Feature>
+
+                  <Feature>{cfg.simultaneousCalls} simultaneous calls</Feature>
+
                   <Feature>
                     {cfg.documentTraining
                       ? "FAQ and document training"
                       : "FAQ training"}
                   </Feature>
+
                   <Feature>
                     {cfg.customIntroTemplates
                       ? "Custom intro wording"
                       : "Standard intro wording"}
                   </Feature>
+
                   <Feature>
                     {cfg.salesStyle
                       ? "Sales-style conversation"
                       : "Neutral answer-and-stop style"}
                   </Feature>
+
                   <Feature>AI chat included</Feature>
                 </ul>
 
                 <div className="space-y-3">
                   {isCurrent ? (
-                    <div className="rounded-lg bg-primary/5 px-3 py-3 text-center text-xs font-medium text-primary">
-                      You're on this plan
+                    <div className="rounded-lg bg-muted/5 px-3 py-3 text-center text-xs font-medium text-muted">
+                      You are currently on this plan
                     </div>
                   ) : isUpgrade ? (
                     canManage && (
@@ -755,6 +926,7 @@ export function AIPlansPage({
                           Start 7-day trial
                         </Button>
                       )}
+
                       {canBuy && (
                         <Button
                           size="sm"
@@ -766,11 +938,13 @@ export function AIPlansPage({
                           {live ? "Subscribe now" : `Subscribe to ${cfg.name}`}
                         </Button>
                       )}
+
                       {!live && !canManage && (
                         <p className="text-center text-xs text-muted">
                           Billing access is required to subscribe.
                         </p>
                       )}
+
                       {!live && canManage && !verified && (
                         <p className="text-center text-xs text-muted">
                           Complete verification to subscribe.
@@ -791,21 +965,24 @@ export function AIPlansPage({
         )}
       </section>
 
-      {/* 4. Trial and terms */}
+      {/* Trial information */}
       {trialAvailable && (
-        <section className="flex items-start gap-4 rounded-2xl border border-border bg-muted/5 p-5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <section className="flex items-start gap-3 rounded-2xl border border-border bg-muted/5 p-5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <LuSparkles className="h-4 w-4" />
           </div>
+
           <div className="space-y-1">
             <h3 className="text-sm font-semibold text-foreground">
-              Try it for 7 days first
+              Try the assistant for 7 days
             </h3>
+
             <p className="text-sm leading-relaxed text-muted">
               The trial includes AI chat with up to 50 replies. Phone numbers
-              and calls are not part of the trial. Subscribe when you're ready,
-              and billing starts automatically when the trial ends.
+              and calls are not included. Billing starts automatically when the
+              trial ends unless you subscribe earlier.
             </p>
+
             <p className="text-xs text-muted">
               A ₦50 card verification is made and refunded when the trial
               starts.
@@ -814,41 +991,14 @@ export function AIPlansPage({
         </section>
       )}
 
-      {/* 5. Trust footer */}
+      {/* Footer */}
       <footer className="flex flex-col gap-2 border-t border-border pt-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>Payments are securely processed by Paystack.</p>
-        <p>Cancel anytime. Access continues until the end of the period.</p>
+        <p>
+          Cancel anytime. Access continues until the end of the billing period.
+        </p>
       </footer>
     </div>
-  );
-}
-
-// ---------- Small presentational pieces ----------
-
-function FlowStep({
-  n,
-  title,
-  body,
-  children,
-}: {
-  n: number;
-  title: string;
-  body: string;
-  children?: ReactNode;
-}) {
-  return (
-    <li className="flex gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-        {n}
-      </span>
-      <div className="min-w-0 flex-1 space-y-3">
-        <div className="space-y-1">
-          <h3 className="text-base font-semibold text-foreground">{title}</h3>
-          <p className="text-sm leading-relaxed text-muted">{body}</p>
-        </div>
-        {children}
-      </div>
-    </li>
   );
 }
 
@@ -863,11 +1013,6 @@ function LockedNote({ text }: { text: string }) {
 
 function Feature({ children }: { children: ReactNode }) {
   return (
-    <li className="flex items-start gap-3 text-sm text-foreground">
-      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
-        <LuCheck className="h-3 w-3" />
-      </span>
-      <span className="leading-relaxed">{children}</span>
-    </li>
+    <Checkbox checked readOnly className="rounded-full" label={children} />
   );
 }

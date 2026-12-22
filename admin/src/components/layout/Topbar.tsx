@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -55,7 +56,7 @@ const popover =
   "border border-border bg-popover p-1 shadow-xl " +
   "animate-fade-in";
 
-export async function Topbar() {
+export function Topbar() {
   const { setMobileOpen } = useSidebar();
   const { user, logout, role, status } = useAuth();
 
@@ -69,9 +70,9 @@ export async function Topbar() {
 
   const [unread, setUnread] = useState(0);
 
+  const supabase = useMemo(() => createClient(), []);
   useEffect(() => {
     if (!user) return;
-    const supabase = createClient();
     countUnread(supabase)
       .then(setUnread)
       .catch(() => {});
@@ -79,7 +80,22 @@ export async function Topbar() {
       setUnread((n) => n + 1);
     });
   }, [user?._id]);
-  const notifications = await listNotifications(createClient(), 10);
+
+  useEffect(() => {
+    if (!user?._id) return;
+    let active = true;
+    countUnread(supabase)
+      .then((n) => active && setUnread(n))
+      .catch((err) => console.error("countUnread failed", err));
+    const unsubscribe = subscribeToNotifications(supabase, user._id, () =>
+      setUnread((n) => n + 1),
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [supabase, user?._id]);
+  const notifications = listNotifications(createClient(), 10);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -249,9 +265,7 @@ export async function Topbar() {
             aria-haspopup="dialog"
             aria-controls="topbar-notifications"
             aria-label={
-              unread > 0
-                ? `Notifications, ${unread} unread`
-                : "Notifications"
+              unread > 0 ? `Notifications, ${unread} unread` : "Notifications"
             }
           >
             <LuBell size={18} aria-hidden="true" />
@@ -433,4 +447,3 @@ export async function Topbar() {
 function createMarketingServerClient() {
   throw new Error("Function not implemented.");
 }
-

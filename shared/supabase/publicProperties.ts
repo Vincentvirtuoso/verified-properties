@@ -145,6 +145,53 @@ export async function fetchActiveProperties(
   return hydrate(supabase, data ?? []);
 }
 
+/** Featured listings for the homepage, in admin-set order, skipping expired ones. */
+export async function fetchFeaturedProperties(
+  client?: SupabaseClient,
+): Promise<PopulatedProperty[]> {
+  const supabase = client ?? createClient();
+  const nowIso = new Date().toISOString();
+
+  const { data, error } = await supabase
+    .from("properties")
+    .select(PUBLIC_PROPERTY_SELECT)
+    .eq("status", "active")
+    // .eq("review_status", "approved") // was: .eq("verification_status", "verified")
+    .eq("tier", "featured")
+    .or(`featured_until.is.null,featured_until.gt.${nowIso}`)
+    .order("featured_position", { ascending: true })
+    .limit(8);
+
+  if (error) throw error;
+  return hydrate(supabase, data ?? []);
+}
+
+export type FeaturedCampaign = {
+  endsAt: string | null;
+  serverOffsetMs: number;
+};
+
+/** Campaign deadline plus server clock offset, for the countdown. */
+export async function fetchFeaturedCampaign(
+  client?: SupabaseClient,
+): Promise<FeaturedCampaign> {
+  const supabase = client ?? createClient();
+  const clientBefore = Date.now();
+  const { data, error } = await supabase.rpc("get_featured_campaign");
+  const clientAfter = Date.now();
+  if (error) throw error;
+
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return { endsAt: null, serverOffsetMs: 0 };
+
+  // Assume the server stamped its time halfway through the round trip.
+  const midpoint = (clientBefore + clientAfter) / 2;
+  return {
+    endsAt: row.ends_at,
+    serverOffsetMs: new Date(row.server_now).getTime() - midpoint,
+  };
+}
+
 /** Active listings with the given IDs (order not guaranteed). */
 export async function fetchActivePropertiesByIds(
   ids: string[],

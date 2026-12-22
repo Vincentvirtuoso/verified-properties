@@ -1,5 +1,5 @@
 import {
-  fetchActiveProperties,
+  fetchFeaturedProperties as fetchFeaturedPropertiesFromSupabase,
   fetchPublicStats,
 } from "@affilhomes/shared/supabase";
 import {
@@ -11,7 +11,7 @@ import {
 const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
 export async function fetchFeaturedProperties(): Promise<PopulatedProperty[]> {
-  return fetchActiveProperties({ tier: "featured", limit: 8 });
+  return fetchFeaturedPropertiesFromSupabase();
 }
 
 export async function fetchStats(): Promise<Stats> {

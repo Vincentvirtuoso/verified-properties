@@ -44,14 +44,13 @@ export async function markAllNotificationsRead(supabase: SupabaseClient) {
   if (error) throw error;
 }
 
-// Calls onNew for each notification as it arrives. Returns a function that stops listening.
 export function subscribeToNotifications(
   supabase: SupabaseClient,
   recipientId: string,
   onNew: (row: NotificationRow) => void,
 ): () => void {
   const channel = supabase
-    .channel(`notifications-${recipientId}`)
+    .channel(`notifications-${recipientId}-${crypto.randomUUID()}`)
     .on(
       "postgres_changes",
       {
@@ -65,6 +64,6 @@ export function subscribeToNotifications(
     .subscribe();
 
   return () => {
-    supabase.removeChannel(channel);
+    void supabase.removeChannel(channel);
   };
 }

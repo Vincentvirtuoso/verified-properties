@@ -14,40 +14,23 @@ import { HomeSearchModal } from "@/components/home/HomeSearchModal";
 import { properties } from "@/data/properties";
 import { VerificationStrip } from "@/components/home/VerificationStrip";
 import { PopularAreas } from "@/components/home/PopularAreas";
+import { useFeaturedData } from "@/hooks/useFeaturedData";
 
 export default function HomePage() {
   const [searchModalOpen, setSearchModalOpen] = useState(false);
 
-  const [featuredProperties, setFeaturedProperties] = useState<
-    PopulatedProperty[]
-  >([]);
-  const [isLoadingProperties, setIsLoadingProperties] = useState(true);
-  const [propertyError, setPropertyError] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [showScrollButton, setShowScrollButton] = useState(false);
 
-  useEffect(() => {
-    const loadFeatured = async () => {
-      try {
-        const data = await fetchFeaturedProperties();
-        if (data.length === 0) {
-          setFeaturedProperties(
-            properties.filter((property) => property.tier === "featured"),
-          );
-        } else {
-          setFeaturedProperties(data);
-        }
-      } catch (err) {
-        setPropertyError(
-          "Could not load featured properties. Please try again.",
-        );
-        console.error(err);
-      } finally {
-        setIsLoadingProperties(false);
-      }
-    };
+  const {
+    properties: featuredProperties,
+    campaign,
+    isLoading: isLoadingProperties,
+    error: propertyError,
+  } = useFeaturedData();
 
+  useEffect(() => {
     const loadStats = async () => {
       try {
         const data = await fetchStats();
@@ -59,7 +42,6 @@ export default function HomePage() {
       }
     };
 
-    loadFeatured();
     loadStats();
   }, []);
 
@@ -118,6 +100,7 @@ export default function HomePage() {
         properties={featuredProperties}
         propertyError={propertyError}
         isLoading={isLoadingProperties}
+        campaign={campaign}
       />
 
       <VerificationStrip />

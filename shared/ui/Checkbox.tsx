@@ -10,6 +10,8 @@ export interface CheckboxProps extends Omit<
   label?: string | React.ReactNode;
   error?: string;
   indeterminate?: boolean;
+  /** Renders the checkbox in a non-interactive "view only" state. */
+  readOnly?: boolean;
 }
 
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
@@ -18,6 +20,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
       label,
       error,
       indeterminate,
+      readOnly,
       className = "",
       disabled,
       checked,
@@ -30,6 +33,8 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
     const inputRef = (forwardedRef ||
       innerRef) as React.RefObject<HTMLInputElement>;
 
+    const isInactive = disabled || readOnly;
+
     useEffect(() => {
       if (inputRef && "current" in inputRef && inputRef.current) {
         inputRef.current.indeterminate = indeterminate ?? false;
@@ -40,7 +45,8 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
       <div className="flex flex-col gap-1.5 select-none">
         <label
           className={cn(
-            "flex items-start gap-2.5 cursor-pointer text-sm font-medium text-foreground",
+            "flex items-start gap-2.5 text-sm font-medium text-foreground",
+            readOnly ? "cursor-default" : "cursor-pointer",
             disabled && "opacity-50 cursor-not-allowed",
           )}
         >
@@ -48,7 +54,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             <input
               type="checkbox"
               ref={forwardedRef || innerRef}
-              disabled={disabled}
+              disabled={isInactive}
               checked={checked}
               className="sr-only peer"
               aria-invalid={!!error}
@@ -61,19 +67,21 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             <div
               className={cn(
                 "w-4.5 h-4.5 rounded border border-input bg-background flex items-center justify-center transition-all duration-150",
-                "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2",
+
+                !isInactive &&
+                  "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2",
                 "peer-checked:bg-primary peer-checked:border-primary text-primary-foreground -mb-1",
                 indeterminate &&
                   "bg-primary border-primary text-primary-foreground",
                 error &&
                   "border-destructive peer-checked:bg-destructive peer-checked:border-destructive",
+
                 disabled &&
                   "bg-muted border-muted peer-checked:bg-muted-foreground",
                 className,
               )}
             >
               {indeterminate ? (
-                // Indeterminate Dash Icon
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 24 24"
@@ -86,7 +94,6 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
                   <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
               ) : (
-                // Checked Checkmark Icon
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 24 24"
