@@ -353,7 +353,7 @@ function AgentOverview({ user }: { user: PopulatedUser }) {
     {
       label: "View enquiries",
       icon: LuMessageSquare,
-      href: tabHref("enquiries"),
+      href: "/enquiries",
       color: "blue",
     },
     {
@@ -567,11 +567,6 @@ function AgentWorkspace({
               )}
             >
               {tab.label}
-              {tab.id === "enquiries" && unreadEnquiries > 0 && (
-                <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">
-                  {unreadEnquiries}
-                </span>
-              )}
             </Link>
           ))}
         </nav>
