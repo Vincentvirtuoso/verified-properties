@@ -19,6 +19,50 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 60 * 60 * 24,
   },
   transpilePackages: ["@affilhomes/shared"],
+  async redirects() {
+    return [
+      {
+        source: "/my-listings",
+        destination: "/dashboard?tab=listings",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/analytics",
+        destination: "/dashboard?tab=analytics",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/ai-plans",
+        destination: "/dashboard?tab=plans",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/boost-listing",
+        destination: "/dashboard?tab=listings",
+        permanent: true,
+      },
+      {
+        source: "/brokerage",
+        destination: "/dashboard?tab=role",
+        permanent: true,
+      },
+      {
+        source: "/surveys",
+        destination: "/dashboard?tab=role",
+        permanent: true,
+      },
+      {
+        source: "/tenants",
+        destination: "/dashboard?tab=role",
+        permanent: true,
+      },
+      {
+        source: "/documents",
+        destination: "/dashboard?tab=role",
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

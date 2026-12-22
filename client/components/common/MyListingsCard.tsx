@@ -16,6 +16,18 @@ import { Button } from "@affilhomes/shared/ui/Button";
 import { ListingThumb } from "@affilhomes/shared/ui/ListingThumb";
 import { AppealRow } from "@/components/common/AppealRow";
 import { useConfirm } from "@/contexts/ConfirmDialog";
+import { cn } from "@/utils";
+import {
+  LuVideo,
+  LuExternalLink,
+  LuLoaderCircle,
+  LuTrash2,
+  LuUpload,
+  LuInfo,
+  LuCircleAlert,
+  LuRocket,
+} from "react-icons/lu";
+import { Alert } from "@affilhomes/shared/ui/Alert";
 
 export type StateKey =
   | "live"
@@ -104,6 +116,7 @@ interface MyListingsCardProps {
   onToggle: () => void;
   onAppeal?: (type: AppealSubject, id: string) => void;
   onReload?: () => void;
+  onBoost?: () => void;
 }
 
 export function MyListingsCard({
@@ -121,6 +134,7 @@ export function MyListingsCard({
   onToggle,
   onAppeal,
   onReload,
+  onBoost,
 }: MyListingsCardProps) {
   const review = p.reviewStatus ?? "none";
   const rejectedDocs = getRejectedDocs(p);
@@ -246,6 +260,17 @@ export function MyListingsCard({
         </div>
       )}
 
+      {isOwner && p.status === "active" && onBoost && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onBoost}
+          leftIcon={<LuRocket className="h-4 w-4" />}
+        >
+          Boost
+        </Button>
+      )}
+
       {isOwner && videos !== undefined && (
         <details className="group rounded-xl bg-muted/20 px-4 py-3 text-sm">
           <summary className="flex cursor-pointer list-none items-center justify-between text-foreground">
@@ -290,16 +315,25 @@ function VideoSection({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { confirm } = useConfirm();
+
   const hasActive = videos.some(
     (v) => v.status === "pending" || v.status === "approved",
   );
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
+
+    if (!file.type.startsWith("video/")) {
+      setError("Please select a valid video file.");
+      return;
+    }
+
     setUploading(true);
     setError(null);
+
     try {
       await uploadListingVideo(userId, propertyId, file);
       onChange();
@@ -319,68 +353,163 @@ function VideoSection({
       cancelLabel: "Keep video",
       variant: "danger",
     });
+
     if (!confirmed) return;
+
+    setRemoving(id);
+    setError(null);
+
     try {
       await deleteMyVideo(id);
       onChange();
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(e, "Unable to remove this video."));
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  const statusStyle = (status: MyVideo["status"]) => {
+    switch (status) {
+      case "approved":
+        return "bg-success/10 text-success";
+      case "pending":
+        return "bg-warning/10 text-warning";
+      case "rejected":
+        return "bg-destructive/10 text-destructive";
+      default:
+        return "bg-muted/10 text-muted";
     }
   };
 
   return (
-    <div className="space-y-3 text-xs">
-      {videos.map((v) => (
-        <div key={v.id} className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-foreground">
-              {v.fileName ?? "Video"}
-            </span>
-            <span className="text-muted">
-              {v.youtubeVideoId
-                ? v.youtubePrivacy === "public"
-                  ? "On the Affilhomes YouTube channel"
-                  : "Unlisted on YouTube"
-                : VIDEO_LABEL[v.status]}
-            </span>
-            {v.youtubeVideoId && (
-              <a
-                href={`https://www.youtube.com/watch?v=${v.youtubeVideoId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary hover:underline"
-              >
-                Watch
-              </a>
-            )}
-            {!v.youtubeVideoId && v.status !== "approved" && (
-              <button
-                onClick={() => remove(v.id)}
-                className="text-muted hover:text-destructive"
-              >
-                Remove
-              </button>
-            )}
-          </div>
-          {v.reviewNote && v.status !== "approved" && (
-            <p className="text-muted">Note from our team: {v.reviewNote}</p>
-          )}
-          {v.status === "rejected" && !v.storageDeletedAt && (
-            <>
-              <p className="text-muted">
-                Rejected videos are kept for 30 days for appeals, then deleted.
-              </p>
-              <AppealRow
-                open={openAppealFor(v.id)}
-                onAppeal={() => onAppeal(v.id)}
-                subject="Video"
-              />
-            </>
-          )}
+    <div className="space-y-4">
+      {/* Section heading */}
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">
+            Property videos
+          </h3>
+          <p className="mt-1 text-xs text-muted">
+            Manage video tours submitted for this listing.
+          </p>
         </div>
-      ))}
+
+        {videos.length > 0 && (
+          <span className="shrink-0 rounded-full bg-muted/10 px-2.5 py-1 text-xs font-medium text-muted">
+            {videos.length} {videos.length === 1 ? "video" : "videos"}
+          </span>
+        )}
+      </div>
+
+      {/* Video list */}
+      {videos.length > 0 && (
+        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+          {videos.map((v) => {
+            const isYouTube = !!v.youtubeVideoId;
+            const isRemoving = removing === v.id;
+
+            return (
+              <div key={v.id} className="space-y-3 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted/10 text-muted">
+                    <LuVideo className="h-5 w-5" />
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {v.fileName ?? "Property video"}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                          isYouTube
+                            ? "bg-success/10 text-success"
+                            : statusStyle(v.status),
+                        )}
+                      >
+                        {isYouTube ? "Published" : VIDEO_LABEL[v.status]}
+                      </span>
+
+                      {isYouTube && (
+                        <span className="text-xs text-muted">
+                          {v.youtubePrivacy === "public"
+                            ? "Public on YouTube"
+                            : "Unlisted on YouTube"}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {isYouTube && (
+                      <a
+                        href={`https://www.youtube.com/watch?v=${v.youtubeVideoId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/10"
+                      >
+                        Watch
+                        <LuExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+
+                    {!isYouTube && v.status !== "approved" && (
+                      <button
+                        type="button"
+                        disabled={isRemoving}
+                        onClick={() => remove(v.id)}
+                        className="rounded-lg p-2 text-muted transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                        aria-label={`Remove ${v.fileName ?? "video"}`}
+                      >
+                        {isRemoving ? (
+                          <LuLoaderCircle className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <LuTrash2 className="h-4 w-4" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Review feedback */}
+                {v.reviewNote && v.status !== "approved" && (
+                  <div className="rounded-lg bg-muted/5 px-3 py-2.5">
+                    <p className="text-xs font-medium text-foreground">
+                      Review feedback
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted">
+                      {v.reviewNote}
+                    </p>
+                  </div>
+                )}
+
+                {/* Rejection and appeal */}
+                {v.status === "rejected" && !v.storageDeletedAt && (
+                  <div className="space-y-2">
+                    <p className="text-xs leading-relaxed text-muted">
+                      Rejected videos are retained for 30 days to allow appeals,
+                      after which they are deleted.
+                    </p>
+
+                    <AppealRow
+                      open={openAppealFor(v.id)}
+                      onAppeal={() => onAppeal(v.id)}
+                      subject="Video"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Upload area */}
       {!hasActive && (
-        <div className="flex flex-wrap items-center gap-2">
+        <>
           <input
             ref={input}
             type="file"
@@ -388,26 +517,61 @@ function VideoSection({
             className="hidden"
             onChange={(e) => pick(e.target.files?.[0])}
           />
-          <Button
-            size="sm"
-            variant="outline"
-            isLoading={uploading}
-            disabled={disabled}
+
+          <button
+            type="button"
+            disabled={disabled || uploading}
             onClick={() => input.current?.click()}
+            className={cn(
+              "group flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/5 px-5 py-7 text-center transition-colors",
+              "hover:border-primary/50 hover:bg-primary/[0.03]",
+              "disabled:cursor-not-allowed disabled:opacity-50",
+            )}
           >
-            Upload video tour
-          </Button>
-          <span className="text-muted">
-            Up to 500 MB. Our team reviews it, then posts it on the Affilhomes
-            YouTube channel.
-          </span>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105">
+              {uploading ? (
+                <LuLoaderCircle className="h-5 w-5 animate-spin" />
+              ) : (
+                <LuUpload className="h-5 w-5" />
+              )}
+            </span>
+
+            <span className="mt-3 text-sm font-semibold text-foreground">
+              {uploading ? "Uploading video..." : "Upload a video tour"}
+            </span>
+
+            <span className="mt-1 text-xs text-muted">
+              {uploading
+                ? "Please keep this page open while your video uploads."
+                : "Choose a video from your device"}
+            </span>
+
+            {!uploading && (
+              <span className="mt-3 text-[11px] text-muted">
+                Maximum file size: 500 MB
+              </span>
+            )}
+          </button>
+
+          <p className="text-xs leading-relaxed text-muted">
+            Our team reviews submitted videos before publishing them on the
+            Affilhomes YouTube channel.
+          </p>
+        </>
+      )}
+
+      {/* Active video notice */}
+      {hasActive && (
+        <div className="flex items-start gap-2 rounded-xl bg-muted/5 p-3">
+          <LuInfo className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+          <p className="text-xs leading-relaxed text-muted">
+            You already have a video pending review or approved for this
+            listing. You can upload another after it is no longer active.
+          </p>
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
+
+      {error && <Alert>{error}</Alert>}
     </div>
   );
 }

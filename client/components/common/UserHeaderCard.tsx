@@ -118,12 +118,22 @@ export default function UserHeaderCard({
                     </>
                   )}
                 </h1>
-                <p className="mt-1 text-xs text-muted">
-                  Account ID
-                  <span className="ml-2 rounded-sm bg-inverse px-2 py-1 font-mono">
-                    {user._id}
-                  </span>
-                </p>
+                <div className="flex flex-wrap gap-1">
+                  <p className="mt-1 text-xs text-muted">
+                    Account ID
+                    <span className="ml-2 rounded-sm bg-inverse px-2 py-1 font-mono">
+                      {user._id}
+                    </span>
+                  </p>
+                  {isCompany && (
+                    <p className="mt-1 text-xs text-muted">
+                      Company ID
+                      <span className="ml-2 rounded-sm bg-inverse px-2 py-1 font-mono">
+                        {user.companyId?._id}
+                      </span>
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

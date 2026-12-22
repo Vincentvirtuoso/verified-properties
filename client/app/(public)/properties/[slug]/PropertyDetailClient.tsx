@@ -19,6 +19,7 @@ import ContactForm from "@/components/property/ContactForm";
 import { useBannerHeightContext } from "@/contexts/BannerHeightContext";
 import { LocationPlaceholder } from "@/components/property/PropertyLocation";
 import OwnerCard from "@/components/property/AgentCard";
+import { useTrackListingView } from "@/lib/track-listing-view";
 
 interface PropertyDetailClientProps {
   property: PopulatedProperty;
@@ -34,8 +35,7 @@ export default function PropertyDetailClient({
   property,
 }: PropertyDetailClientProps) {
   const { bannerHeight } = useBannerHeightContext();
-
-  console.log("company", property.company);
+  useTrackListingView(property._id);
 
   return (
     <div

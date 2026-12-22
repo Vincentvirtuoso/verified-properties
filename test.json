@@ -1,0 +1,52 @@
+{
+  "title": "3-Bedroom Serviced Apartment in Lekki Phase 1",
+  "listingPurpose": "sale",
+  "category": "residential",
+  "type": "servicedApartment",
+  "description": "Spacious 3-bedroom serviced apartment with modern finishes, 24/7 power supply, and secure parking. Located in a gated estate close to the Lekki-Ikoyi Link Bridge.",
+  "ownerType": "company",
+
+  "price": 85000000,
+  "currency": "NGN",
+  "negotiable": true,
+  "bedrooms": 3,
+  "bathrooms": 4,
+  "area": 180,
+  "features": [
+    "fittedKitchen",
+    "enSuiteBedrooms",
+    "balcony",
+    "airConditioning",
+    "twentyFourHourElectricity",
+    "backupGenerator",
+    "borehole",
+    "cctvInstallation",
+    "gatedEstate",
+    "twentyFourHourSecurity",
+    "dedicatedParkingSpaces",
+    "swimmingPool",
+    "gymFitnessCentre",
+    "liftElevatorAccess",
+    "serviced"
+  ],
+
+  "address": "12 Admiralty Way, Lekki Phase 1",
+  "city": "Lagos",
+  "state": "Lagos",
+  "country": "Nigeria",
+  "coordinates": { "lat": 6.4478, "lng": 3.4723 },
+  "locationVisibility": "public",
+
+  "imageFiles": [],
+  "imageSections": ["general", "living_room", "bedrooms", "bathrooms", "exterior", "features"],
+  "videoLinks": ["https://www.youtube.com/watch?v=abc123XYZ"],
+
+  "documentTypes": [
+    "certificateOfOccupancy",
+    "governorsConsent",
+    "deedOfAssignment",
+    "surveyPlan"
+  ],
+
+  "companyId": "3f1c2a9e-7b64-4d2a-9c1e-8a5b6d4f2e10"
+}

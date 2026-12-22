@@ -121,7 +121,7 @@ export function HeroCarousel() {
                       <Button
                         variant="outline"
                         size="lg"
-                        className="backdrop-blur-md border-white/20 h-12 sm:h-14 px-6 sm:px-8 rounded-xl"
+                        className="hover:bg-subtle border-white/20 h-12 sm:h-14 px-6 sm:px-8 rounded-xl"
                       >
                         Book a Tour
                       </Button>

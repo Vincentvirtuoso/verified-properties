@@ -29,6 +29,7 @@ import {
   type Bucket,
   type StateKey,
 } from "@/components/common/MyListingsCard";
+import { FilterChips } from "@affilhomes/shared/ui/FilterChips";
 
 type Status = "draft" | "active" | "inactive" | "sold" | "rented";
 
@@ -39,11 +40,11 @@ type Listing = {
   enquiries: number;
 };
 
-const FILTERS: { key: "all" | Status; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "active", label: "Live" },
-  { key: "draft", label: "Drafts" },
-  { key: "inactive", label: "Hidden" },
+const FILTERS: { value: "all" | Status; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Live" },
+  { value: "draft", label: "Drafts" },
+  { value: "inactive", label: "Hidden" },
 ];
 
 function CompanyListingsSkeleton() {
@@ -191,12 +192,9 @@ export default function CompanyListingsPage() {
     setBusyId(l.property._id);
     setError(null);
     try {
-      const result = await setListingStatus(l.property._id, next);
-      if (result === "pending") {
-        setError("Sent for review. It goes live after our team approves it.");
-      } else {
-        reload();
-      }
+      await setListingStatus(l.property._id, next);
+      setError("Sent for review. It goes live after our team approves it.");
+      reload();
     } catch (e) {
       setError(
         errorText(
@@ -254,26 +252,16 @@ export default function CompanyListingsPage() {
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className={`rounded-full px-3 py-1 text-xs ${
-              filter === f.key
-                ? "bg-primary/10 font-semibold text-primary"
-                : "text-muted"
-            }`}
-          >
-            {f.label} (
-            {f.key === "all"
-              ? (listings?.length ?? 0)
-              : (listings?.filter((l) => l.property.status === f.key).length ??
-                0)}
-            )
-          </button>
-        ))}
-      </div>
+      <FilterChips<Status | "all">
+        label="Listing status"
+        value={filter}
+        onChange={setFilter}
+        options={FILTERS.map((filter) => ({
+          ...filter,
+          count: listings?.filter((l) => l.property.status === filter.value)
+            .length,
+        }))}
+      />
 
       {error && (
         <p role="alert" className="text-sm text-destructive">

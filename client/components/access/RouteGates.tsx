@@ -13,9 +13,6 @@ const PRIMARY =
 const SECONDARY =
   "inline-flex h-11 w-full items-center justify-center rounded-lg border border-border text-sm font-medium text-foreground transition-colors hover:bg-secondary";
 
-/* -------------------------------------------------------------------------- */
-/*                                   Loader                                   */
-/* -------------------------------------------------------------------------- */
 
 function Loading({ label = "Loading" }: { label?: string }) {
   return (
@@ -33,10 +30,6 @@ function Loading({ label = "Loading" }: { label?: string }) {
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*                              Access helpers                                */
-/* -------------------------------------------------------------------------- */
 
 function Denied({
   title,
@@ -100,10 +93,6 @@ function SwitchView({
     </Denied>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*                                  Guards                                    */
-/* -------------------------------------------------------------------------- */
 
 export function RequireAgent({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth();

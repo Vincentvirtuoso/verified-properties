@@ -2,7 +2,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "./client";
 import { mapPropertyRow } from "./properties";
 import { fetchPublicVideoIds } from "./moderation";
-import type { Company, PopulatedProperty, PopulatedUser } from "../types";
+import type {
+  Company,
+  ListingDiscount,
+  PopulatedProperty,
+  PopulatedUser,
+} from "../types";
 
 /**
  * Public (visitor-facing) property reads.
@@ -146,6 +151,10 @@ export async function fetchActiveProperties(
 }
 
 /** Featured listings for the homepage, in admin-set order, skipping expired ones. */
+export type FeaturedProperty = PopulatedProperty & {
+  featuredUntil: string | null;
+};
+
 export async function fetchFeaturedProperties(
   client?: SupabaseClient,
 ): Promise<PopulatedProperty[]> {
@@ -156,7 +165,7 @@ export async function fetchFeaturedProperties(
     .from("properties")
     .select(PUBLIC_PROPERTY_SELECT)
     .eq("status", "active")
-    // .eq("review_status", "approved") // was: .eq("verification_status", "verified")
+    .eq("review_status", "approved")
     .eq("tier", "featured")
     .or(`featured_until.is.null,featured_until.gt.${nowIso}`)
     .order("featured_position", { ascending: true })
@@ -166,6 +175,40 @@ export async function fetchFeaturedProperties(
   return hydrate(supabase, data ?? []);
 }
 
+export async function fetchDealProperties(
+  client?: SupabaseClient,
+): Promise<PopulatedProperty[]> {
+  const supabase = client ?? createClient();
+  const nowIso = new Date().toISOString();
+
+  const { data, error } = await supabase
+    .from("properties")
+    .select(PUBLIC_PROPERTY_SELECT)
+    .eq("status", "active")
+    .eq("review_status", "approved")
+    .not("discount_ends_at", "is", null)
+    .gt("discount_ends_at", nowIso)
+    .order("discount_ends_at", { ascending: true })
+    .limit(12);
+
+  if (error) throw error;
+  const rows = await hydrate(supabase, data ?? []);
+
+  return rows
+    .filter((p) => isDealActive(p.discount))
+    .sort(
+      (a, b) =>
+        Date.parse(a.discount!.endsAt!) - Date.parse(b.discount!.endsAt!),
+    );
+}
+export async function fetchServerTime(
+  client?: SupabaseClient,
+): Promise<number> {
+  const supabase = client ?? createClient();
+  const { data, error } = await supabase.rpc("get_server_time");
+  if (error) throw error;
+  return new Date(data as string).getTime();
+}
 export type FeaturedCampaign = {
   endsAt: string | null;
   serverOffsetMs: number;
@@ -298,4 +341,7 @@ export async function fetchPublicStats(client?: SupabaseClient) {
     cities: new Set(rows.map((r) => r.city)).size,
     owners: new Set(rows.map((r) => r.owner_id)).size,
   };
+}
+function isDealActive(discount: ListingDiscount | null | undefined): unknown {
+  throw new Error("Function not implemented.");
 }

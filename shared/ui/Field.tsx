@@ -23,7 +23,14 @@ type NativeInputProps = Omit<
 export interface FieldProps extends NativeInputProps {
   label?: string;
   name?: string;
-  type?: "text" | "email" | "password" | "tel" | "number";
+  type?:
+    | "text"
+    | "email"
+    | "password"
+    | "tel"
+    | "date"
+    | "datetime-local"
+    | "number";
   hint?: string | ReactNode;
   /** Decorative element rendered inside the input. */
   icon?: IconType;

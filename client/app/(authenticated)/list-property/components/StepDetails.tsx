@@ -17,6 +17,7 @@ import type { ListPropertyFormData } from "../hooks/useListPropertyForm";
 import type { PropertyFeature } from "@affilhomes/shared/types";
 import { FEATURE_GROUPS } from "./constants";
 import { formatPrice } from "@/utils";
+import { DiscountSection } from "./DiscountSection";
 
 const CURRENCIES = ["NGN", "USD", "GBP", "EUR"];
 
@@ -204,6 +205,12 @@ export function StepDetails({
           </label>
         </div>
       </section>
+
+      <DiscountSection
+        formData={formData}
+        error={errors.discount}
+        updateField={updateField}
+      />
 
       <section>
         <SectionHeader

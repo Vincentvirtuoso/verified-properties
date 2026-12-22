@@ -20,6 +20,7 @@ import {
   LuCircleAlert,
   LuRotateCw,
   LuKeyRound,
+  LuStar,
   LuBuilding,
   LuFileText,
 } from "react-icons/lu";
@@ -142,6 +143,13 @@ function buildAdminLinks(data: AdminLinkData): AdminLink[] {
       permission: "listings",
     },
     {
+      href: "/featured",
+      label: "Featured",
+      icon: <LuStar />,
+      category: "Listings",
+      permission: "listings",
+    },
+    {
       href: "/properties/pending",
       label: "Pending Review",
       icon: <LuClipboardList />,
@@ -193,7 +201,7 @@ function buildAdminLinks(data: AdminLinkData): AdminLink[] {
       icon: <LuBuilding />,
       category: "Management",
       permission: "admin_requests",
-    },  
+    },
     {
       href: "/firm-terms",
       label: "Firm terms",

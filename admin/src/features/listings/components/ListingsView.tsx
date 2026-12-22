@@ -10,6 +10,7 @@ import {
   LuShieldCheck,
   LuCircleAlert,
   LuImage,
+  LuStar,
 } from "react-icons/lu";
 import {
   adminUnpublish,
@@ -36,6 +37,7 @@ import { Alert } from "@affilhomes/shared/ui/Alert";
 import { DocButton, useOpenDocument } from "./Primitives";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { ListingThumb } from "@affilhomes/shared/ui/ListingThumb";
+import { PropertySummary } from "@affilhomes/shared/ui/PropertySummary";
 
 type Filter = ReviewStatus | "live";
 type PillTone = "neutral" | "success" | "warning" | "danger";
@@ -113,7 +115,6 @@ export function ListingsTab() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [counts, setCounts] = useState<Partial<Record<Filter, number>>>({});
 
-
   const { rows, error, reload, loading } = useAdminList<AdminListing>(
     () =>
       filter === "live"
@@ -122,38 +123,36 @@ export function ListingsTab() {
     [filter],
   );
 
-   const loadCounts = useCallback(async () => {
-     try {
-       const [pending, live, changes, rejected] = await Promise.all([
-         fetchAdminListings(null, "pending"),
-         fetchAdminListings("active", null),
-         fetchAdminListings(null, "changes_requested"),
-         fetchAdminListings(null, "rejected"),
-       ]);
-       setCounts({
-         pending: pending.length,
-         live: live.length,
-         changes_requested: changes.length,
-         rejected: rejected.length,
-       });
-     } catch {
-     }
-   }, []);
+  const loadCounts = useCallback(async () => {
+    try {
+      const [pending, live, changes, rejected] = await Promise.all([
+        fetchAdminListings(null, "pending"),
+        fetchAdminListings("active", null),
+        fetchAdminListings(null, "changes_requested"),
+        fetchAdminListings(null, "rejected"),
+      ]);
+      setCounts({
+        pending: pending.length,
+        live: live.length,
+        changes_requested: changes.length,
+        rejected: rejected.length,
+      });
+    } catch {}
+  }, []);
 
-   useEffect(() => {
-     loadCounts();
-   }, [loadCounts]);
+  useEffect(() => {
+    loadCounts();
+  }, [loadCounts]);
 
-     const refresh = useCallback(() => {
-       reload();
-       loadCounts();
-     }, [reload, loadCounts]);
+  const refresh = useCallback(() => {
+    reload();
+    loadCounts();
+  }, [reload, loadCounts]);
 
   const changeFilter = (next: Filter) => {
     setOpenId(null);
     setFilter(next);
   };
-
 
   const filterOptions = FILTER_OPTIONS.map((o) => ({
     ...o,
@@ -175,10 +174,7 @@ export function ListingsTab() {
               {rows.length} {rows.length === 1 ? "listing" : "listings"}
             </span>
           )}
-          <ReloadButton
-            reload={refresh}
-            loading={loading}
-          />
+          <ReloadButton reload={refresh} loading={loading} />
         </div>
       </div>
 
@@ -259,92 +255,82 @@ function ListingCard({
         aria-labelledby={titleId}
         className="space-y-4 rounded-2xl border border-border bg-card p-4 transition-shadow hover:shadow-sm sm:p-5"
       >
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <span
-              aria-hidden="true"
-              className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
-            >
-              <LuMapPin size={18} />
-            </span>
-            <div className="min-w-0">
-              <h3
+        <PropertySummary
+          title={listing.title}
+          location={`${listing.ownerName} · ${listing.city}, ${listing.state}`}
+          price={listing.price}
+          image={listing.coverImage ?? null}
+          imageCount={listing.imageCount}
+          badge={<StatusPill tone={status.tone}>{status.label}</StatusPill>}
+          titleSlot={
+            isLive ? (
+              <Link
                 id={titleId}
-                className="truncate font-semibold text-foreground"
+                href={`/properties/${listing.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:underline"
               >
-                {isLive ? (
-                  <Link
-                    href={`/properties/${listing.slug}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                  >
-                    {listing.title}
-                    <LuArrowUpRight size={14} aria-hidden="true" />
-                    <span className="sr-only">(opens in a new tab)</span>
-                  </Link>
-                ) : (
-                  listing.title
-                )}
-              </h3>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {listing.ownerName} · {listing.city}, {listing.state}
-              </p>
-              <p className="mt-0.5 text-sm font-medium tabular-nums text-foreground">
-                {formatPrice(listing.price)}
-              </p>
-            </div>
-          </div>
-          <StatusPill tone={status.tone}>{status.label}</StatusPill>
-        </header>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusPill tone={owner.tone}>{owner.label}</StatusPill>
-        </div>
-
-        <div className="flex min-w-0 items-start gap-3">
-          <ListingThumb
-            image={listing.coverImage}
-            title={listing.title}
-            count={listing.imageCount}
-          />
-        </div>
-
-        {listing.documentsTotal > 0 && (
-          <ApprovalProgress
-            approved={listing.documentsApproved}
-            total={listing.documentsTotal}
-          />
-        )}
-
-        {listing.reviewNote && (
-          <p className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">Note: </span>
-            {listing.reviewNote}
-          </p>
-        )}
+                {listing.title}
+                <LuArrowUpRight size={14} aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </Link>
+            ) : (
+              <span id={titleId}>{listing.title}</span>
+            )
+          }
+          meta={
+            <>
+              <StatusPill tone={owner.tone}>{owner.label}</StatusPill>
+              {listing.documentsTotal > 0 && (
+                <ApprovalProgress
+                  approved={listing.documentsApproved}
+                  total={listing.documentsTotal}
+                />
+              )}
+              {listing.reviewNote && (
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">Note: </span>
+                  {listing.reviewNote}
+                </p>
+              )}
+            </>
+          }
+        />
 
         {(isLive || canReview) && (
           <footer className="flex flex-wrap items-start gap-3 border-t border-border pt-4">
             {isLive && (
-              <div className="min-w-0 flex-1">
-                <AskReason
-                  label="Take down"
-                  prompt={`Why is "${listing.title}" being taken down?`}
-                  placeholder="Explain the reason. The owner will see this."
-                  confirmLabel="Take down"
-                  destructive
-                  suggestions={[
-                    "Duplicate of another listing.",
-                    "Photos or details are misleading.",
-                    "Price or availability is inaccurate.",
-                  ]}
-                  onConfirm={async (reason) => {
-                    await adminUnpublish(listing.id, reason);
-                    onDone();
-                  }}
-                />
-              </div>
+              <>
+                <div className="min-w-0 flex-1">
+                  <AskReason
+                    label="Take down"
+                    prompt={`Why is "${listing.title}" being taken down?`}
+                    placeholder="Explain the reason. The owner will see this."
+                    confirmLabel="Take down"
+                    destructive
+                    suggestions={[
+                      "Duplicate of another listing.",
+                      "Photos or details are misleading.",
+                      "Price or availability is inaccurate.",
+                    ]}
+                    onConfirm={async (reason) => {
+                      await adminUnpublish(listing.id, reason);
+                      onDone();
+                    }}
+                  />
+                </div>
+                {isLive && (
+                  <Button
+                    href={`/featured?q=${encodeURIComponent(listing.title)}`}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <LuStar size={14} aria-hidden="true" />
+                    Feature
+                  </Button>
+                )}
+              </>
             )}
             {canReview && (
               <Button
@@ -548,4 +534,3 @@ function DocumentRow({
     </div>
   );
 }
-

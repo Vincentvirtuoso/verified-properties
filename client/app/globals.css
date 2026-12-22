@@ -16,6 +16,9 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  html {
+    overflow-anchor: none;
+  }
 }
 
 .leaflet-container {

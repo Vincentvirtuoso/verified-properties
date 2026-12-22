@@ -72,10 +72,6 @@ function CompanyAIPlans() {
       ownerId={company._id}
       canManage={canManage}
       verified={company.verificationStatus === "verified"}
-      breadcrumbs={[
-        { href: "/company/dashboard", label: "Dashboard" },
-        { label: "AI calling plans" },
-      ]}
       listings={loaded?.listings}
       agent={loaded?.agent}
     />

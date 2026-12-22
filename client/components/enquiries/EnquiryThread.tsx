@@ -224,18 +224,16 @@ export function EnquiryThread({
               if (row.inquiry_id === enquiry.id) void refreshThread();
             })
         : null
-      : supabase
-          .channel(`enquiry-${enquiry.id}`)
-          .on(
-            "postgres_changes",
-            {
-              event: "INSERT",
-              schema: "public",
-              table: "inquiry_messages",
-              filter: `inquiry_id=eq.${enquiry.id}`,
-            },
-            () => void refreshThread(),
-          );
+      : supabase.channel(`enquiry-${enquiry.id}`).on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "inquiry_messages",
+            filter: `inquiry_id=eq.${enquiry.id}`,
+          },
+          () => void refreshThread(),
+        );
 
     const timer = window.setInterval(() => {
       if (!realtimeReady) void refreshThread();
@@ -361,15 +359,16 @@ export function EnquiryThread({
             </span>
           )}
 
-<ThreadMenu
-  hasCallSummary={!!callRow}
-  onGetConsultant={isAgentSide ? undefined : () => setConsultantOpen(true)}
-  propertyTitle={enquiry.propertyTitle}
-  onReportChat={onReportChat}
-  onFlagCallSummary={onFlagCallSummary}
-  onDeleteCallSummary={onDeleteCallSummary}
-/>
-
+          <ThreadMenu
+            hasCallSummary={!!callRow}
+            onGetConsultant={
+              isAgentSide ? undefined : () => setConsultantOpen(true)
+            }
+            propertyTitle={enquiry.propertyTitle}
+            onReportChat={onReportChat}
+            onFlagCallSummary={onFlagCallSummary}
+            onDeleteCallSummary={onDeleteCallSummary}
+          />
         </div>
       </header>
 
@@ -378,7 +377,8 @@ export function EnquiryThread({
           role="status"
           className="border-b border-border bg-muted/20 px-4 py-2 text-center text-xs text-muted"
         >
-          Live updates are reconnecting. Checking for new messages every 10 seconds.
+          Live updates are reconnecting. Checking for new messages every 10
+          seconds.
         </p>
       )}
 
@@ -445,7 +445,7 @@ export function EnquiryThread({
           error={error}
         />
       )}
-    <ConsultantModal
+      <ConsultantModal
         open={consultantOpen}
         enquiryId={enquiry.id}
         onClose={() => setConsultantOpen(false)}
@@ -742,16 +742,42 @@ function ThreadMenu({
 
   const items: MenuItem[] = [
     ...(onGetConsultant
-      ? [{ label: "Get a legal consultant", icon: LuScale, onSelect: onGetConsultant }]
+      ? [
+          {
+            label: "Get a legal consultant",
+            icon: LuScale,
+            onSelect: onGetConsultant,
+          },
+        ]
       : []),
     ...(hasCallSummary && onFlagCallSummary
-      ? [{ label: "Something's wrong", icon: LuTriangleAlert, onSelect: onFlagCallSummary }]
+      ? [
+          {
+            label: "Something's wrong",
+            icon: LuTriangleAlert,
+            onSelect: onFlagCallSummary,
+          },
+        ]
       : []),
     ...(onReportChat
-      ? [{ label: "Report this chat", icon: LuFlag, onSelect: onReportChat, danger: true }]
+      ? [
+          {
+            label: "Report this chat",
+            icon: LuFlag,
+            onSelect: onReportChat,
+            danger: true,
+          },
+        ]
       : []),
     ...(hasCallSummary && onDeleteCallSummary
-      ? [{ label: "Delete call summary", icon: LuTrash2, onSelect: onDeleteCallSummary, danger: true }]
+      ? [
+          {
+            label: "Delete call summary",
+            icon: LuTrash2,
+            onSelect: onDeleteCallSummary,
+            danger: true,
+          },
+        ]
       : []),
   ];
 
@@ -778,7 +804,10 @@ function ThreadMenu({
         >
           {items.map((item) => {
             const Icon = item.icon;
-            const className = cn(itemClass, item.danger ? "text-destructive" : "text-foreground");
+            const className = cn(
+              itemClass,
+              item.danger ? "text-destructive" : "text-foreground",
+            );
 
             return item.href ? (
               <a

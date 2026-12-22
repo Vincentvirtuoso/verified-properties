@@ -117,9 +117,8 @@ export function PropertiesPage() {
 
       if (currentType === "deals") {
         if (
-          !property.discount ||
-          (property.discount.amount == null &&
-            property.discount.percentage == null)
+          !property.discount?.endsAt ||
+          Date.parse(property.discount.endsAt) <= Date.now()
         )
           return false;
       } else if (

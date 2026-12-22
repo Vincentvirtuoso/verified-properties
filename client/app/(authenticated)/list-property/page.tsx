@@ -245,6 +245,12 @@ export default function ListPropertyPage() {
     );
   });
 
+  const isCompanyAccount = user?.activeRole === "company";
+  const independentOption = {
+    value: "",
+    label: "Myself (independent listing)",
+  };
+
   const listingForOptions = listableCompanies.map((c) => ({
     label: c.name,
     value: c._id,
@@ -414,6 +420,16 @@ export default function ListPropertyPage() {
   useEffect(() => setHydrated(true), []);
 
   useEffect(() => {
+    if (
+      isCompanyAccount &&
+      !formData.companyId &&
+      listableCompanies.length > 0
+    ) {
+      updateField("companyId", listableCompanies[0]._id);
+    }
+  }, [isCompanyAccount, listableCompanies, formData.companyId, updateField]);
+
+  useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
@@ -502,16 +518,26 @@ export default function ListPropertyPage() {
 
         {listableCompanies.length > 0 && (
           <div className="rounded-xl border border-border bg-card px-5 py-4">
-            <Select
-              label="Listing For"
-              showPlaceholder={false}
-              options={[
-                ...listingForOptions,
-                { value: "", label: "Myself (independent listing)" },
-              ]}
-              value={formData.companyId}
-              onChange={(value) => updateField("companyId", value)}
-            />
+            {isCompanyAccount && listableCompanies.length === 1 ? (
+              <p className="text-sm text-foreground">
+                Listing for{" "}
+                <span className="font-semibold">
+                  {listableCompanies[0].name}
+                </span>
+              </p>
+            ) : (
+              <Select
+                label="Listing For"
+                showPlaceholder={false}
+                options={
+                  isCompanyAccount
+                    ? listingForOptions
+                    : [...listingForOptions, independentOption]
+                }
+                value={formData.companyId}
+                onChange={(value) => updateField("companyId", value)}
+              />
+            )}
           </div>
         )}
 

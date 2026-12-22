@@ -187,12 +187,10 @@ function getRoleLinks(
           ...withSlot(count(data.savedPropertiesCount)),
         },
         {
-          href: "/analytics",
+          href: "/dashboard/analytics",
           label: "Analytics",
           icon: <FiBarChart2 />,
           category: "Management",
-          comingSoon: true,
-          disabled: true,
           ...withSlot(
             data.analyticsIsNew ? labelSlot("New", "info") : undefined,
           ),
@@ -241,8 +239,6 @@ function getRoleLinks(
           label: "Analytics",
           icon: <FiBarChart2 />,
           category: "Management",
-          comingSoon: true,
-          disabled: true,
           ...withSlot(
             data.analyticsIsNew ? labelSlot("New", "info") : undefined,
           ),
@@ -388,10 +384,10 @@ const NavItem = ({ link, active, collapsed, onClose }: NavItemProps) => {
     collapsed ? "justify-center" : "justify-start"
   } ${
     disabled
-  ? "cursor-not-allowed opacity-40"
-  : active
-    ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
-    : "text-sidebar-foreground hover:bg-inverse"
+      ? "cursor-not-allowed opacity-40"
+      : active
+        ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
+        : "text-sidebar-foreground hover:bg-inverse"
   }`;
 
   const inner = (
@@ -406,11 +402,11 @@ const NavItem = ({ link, active, collapsed, onClose }: NavItemProps) => {
 
       {!collapsed && <span className="flex-1 truncate">{label}</span>}
 
-      {comingSoon ? (
-  !collapsed && <ComingSoonBadge />
-) : (
-  slot && <SlotBadge slot={slot} active={active} collapsed={collapsed} />
-)}
+      {comingSoon
+        ? !collapsed && <ComingSoonBadge />
+        : slot && (
+            <SlotBadge slot={slot} active={active} collapsed={collapsed} />
+          )}
 
       {active && !collapsed && (
         <motion.div

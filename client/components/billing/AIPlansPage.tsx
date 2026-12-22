@@ -65,7 +65,6 @@ interface AIPlansPageProps {
   ownerId: string;
   canManage: boolean;
   verified: boolean;
-  breadcrumbs: { href?: string; label: string }[];
   listings?: ListingPreview[];
   agent?: AgentPreview;
 }
@@ -194,7 +193,6 @@ export function AIPlansPage({
   ownerId,
   canManage,
   verified,
-  breadcrumbs,
   listings = [],
   agent = PLACEHOLDER_AGENT,
 }: AIPlansPageProps) {
@@ -226,7 +224,6 @@ export function AIPlansPage({
     verified &&
     (!live || sub?.status === "trialing" || sub?.status === "canceled");
 
-  // Preview tier: the buyer's current tier, or Growth as the reference if none.
   const previewTier: Tier = currentTier ?? "growth";
 
   const selectedListing = useMemo(
@@ -358,8 +355,6 @@ export function AIPlansPage({
 
   return (
     <div className="mx-auto max-w-6xl space-y-10">
-      <Breadcrumbs items={breadcrumbs} />
-
       {/* Header */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">

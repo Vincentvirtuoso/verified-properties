@@ -6,10 +6,21 @@ import {
   LuChevronLeft,
   LuChevronRight,
   LuChevronsUpDown,
+  LuChevronUp,
   LuColumns3,
   LuRefreshCw,
   LuSearch,
 } from "react-icons/lu";
+import {
+  Dropdown,
+  DropdownContent,
+  DropdownItem,
+  DropdownLabel,
+  DropdownSeparator,
+  DropdownTrigger,
+} from "./Dropdown";
+import { Checkbox } from "./Checkbox";
+import Select from "./Select";
 
 export type SortDirection = "asc" | "desc";
 
@@ -317,63 +328,45 @@ export function DataTable<T>({
           <div className="flex flex-wrap items-center gap-2">
             {selected.length > 0 && renderBulkActions?.(selectedData)}
             {toolbar}
-
-            <details className="group relative">
-              <summary
-                className="flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-border px-3 text-sm text-foreground hover:bg-secondary"
-                aria-label="Table settings"
-              >
+            <Dropdown keepOpenOnInsideClick>
+              <DropdownTrigger className="flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-border px-3 text-sm text-foreground hover:bg-secondary">
                 <LuColumns3 className="size-4" />
                 <span className="hidden sm:inline">View</span>
                 <LuChevronDown className="size-3.5 text-muted" />
-              </summary>
-
-              <div className="absolute right-0 z-20 mt-2 w-56 rounded-xl border border-border bg-card p-3 shadow-lg">
-                <p className="mb-2 text-xs font-semibold text-muted">
-                  TOGGLE COLUMNS
-                </p>
-                <div className="max-h-56 space-y-2 overflow-y-auto">
-                  {columns
-                    .filter((column) => column.hideable !== false)
-                    .map((column) => (
-                      <label
-                        key={column.id}
-                        className="flex cursor-pointer items-center gap-2 text-sm text-foreground"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={!hiddenColumns.includes(column.id)}
-                          onChange={(event) =>
-                            setHiddenColumns((current) =>
-                              event.target.checked
-                                ? current.filter((id) => id !== column.id)
-                                : [...current, column.id],
-                            )
-                          }
-                          className="accent-primary"
-                        />
-                        {column.header}
-                      </label>
-                    ))}
+              </DropdownTrigger>
+              <DropdownContent>
+                <DropdownLabel>TOGGLE COLUMNS</DropdownLabel>
+                <div className="space-y-2 px-2 pb-3">
+                  {columns.map((col) => (
+                    <Checkbox
+                      key={col.id}
+                      checked={!hiddenColumns.includes(col.id)}
+                      onChange={(event) =>
+                        setHiddenColumns((current) =>
+                          event.target.checked
+                            ? current.filter((id) => id !== col.id)
+                            : [...current, col.id],
+                        )
+                      }
+                      className="-mt-1 rounded-md"
+                      label={col.header}
+                    />
+                  ))}
                 </div>
-
-                <div className="mt-3 border-t border-border pt-3">
-                  <label className="mb-1 block text-xs font-semibold text-muted">
-                    ROW DENSITY
-                  </label>
-                  <select
+                <DropdownSeparator />
+                <DropdownLabel>ROW DENSITY</DropdownLabel>
+                <div className="px-4 py-2">
+                  <Select
                     value={density}
-                    onChange={(event) =>
-                      setDensity(event.target.value as typeof density)
-                    }
-                    className="h-9 w-full rounded-lg border border-border bg-background px-2 text-sm text-foreground"
-                  >
-                    <option value="comfortable">Comfortable</option>
-                    <option value="compact">Compact</option>
-                  </select>
+                    onChange={(value) => setDensity(value as typeof density)}
+                    options={[
+                      { label: "Comfortable", value: "comfortable" },
+                      { label: "Compact", value: "compact" },
+                    ]}
+                  />
                 </div>
-              </div>
-            </details>
+              </DropdownContent>
+            </Dropdown>
           </div>
         </div>
       )}
@@ -435,11 +428,30 @@ export function DataTable<T>({
                       >
                         {column.header}
                         {sorting?.id === column.id ? (
-                          <span aria-label={sorting.direction}>
-                            {sorting.direction === "asc" ? "↑" : "↓"}
-                          </span>
+                          <div
+                            aria-label={sorting.direction}
+                            className="flex flex-col"
+                          >
+                            <LuChevronUp
+                              className={
+                                sorting.direction === "asc"
+                                  ? "text-foreground"
+                                  : "text-muted"
+                              }
+                            />
+                            <LuChevronDown
+                              className={
+                                sorting.direction === "desc"
+                                  ? "text-foreground"
+                                  : "text-muted"
+                              }
+                            />
+                          </div>
                         ) : (
-                          <LuChevronsUpDown className="size-3.5" />
+                          <div className="flex flex-col">
+                            <LuChevronUp />
+                            <LuChevronDown />
+                          </div>
                         )}
                       </button>
                     ) : (

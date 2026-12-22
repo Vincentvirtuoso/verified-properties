@@ -9,6 +9,7 @@ import type {
   PropertyFeature,
   PropertyDocumentType,
   MediaSection,
+  ListingDiscount,
 } from "@affilhomes/shared/types";
 import { Role } from "@affilhomes/shared/types";
 import { useAuth } from "@/contexts/AuthContext";
@@ -20,6 +21,11 @@ import {
   type DraftPhoto,
 } from "@affilhomes/shared/utils/draft-photos";
 import { MAX_IMAGES } from "../components/constants";
+import {
+  isoToLagosLocal,
+  lagosLocalToIso,
+} from "@affilhomes/shared/utils/lagosTime";
+import { DiscountError, validateDiscount } from "@/utils";
 
 export type ListPropertyStep =
   | "basic"
@@ -36,6 +42,12 @@ export const STEPS: ListPropertyStep[] = [
   "review",
 ];
 
+export type DiscountDraft = {
+  kind: "amount" | "percentage";
+  value: string;
+  endsAt: string;
+} | null;
+
 export interface ListPropertyFormData {
   title: string;
   listingPurpose: ListingPurpose | "";
@@ -45,6 +57,7 @@ export interface ListPropertyFormData {
   ownerType: "agent" | "company" | "";
 
   price: string;
+  discount: DiscountDraft;
   currency: string;
   negotiable: boolean;
   bedrooms: string;
@@ -82,6 +95,7 @@ const getDefaultData = (
   description: "",
   ownerType,
   price: "",
+  discount: null,
   currency: "NGN",
   negotiable: false,
   bedrooms: "",
@@ -176,6 +190,33 @@ function draftPhotoToFile(photo: DraftPhoto): File {
     type: photo.type,
     lastModified: photo.lastModified,
   });
+}
+
+const DISCOUNT_MESSAGES: Record<DiscountError, string> = {
+  needs_value: "Enter a discount amount or percentage.",
+  bad_percentage: "Percentage must be between 1 and 100.",
+  needs_end_date: "Choose when the offer ends.",
+  end_date_in_past: "The offer end time must be in the future.",
+};
+
+export function toListingDiscount(d: DiscountDraft): ListingDiscount | null {
+  if (!d) return null;
+  const n = Number(d.value);
+  return {
+    ...(d.kind === "amount" ? { amount: n } : { percentage: n }),
+    endsAt: d.endsAt ? lagosLocalToIso(d.endsAt) : undefined,
+  };
+}
+
+export function discountToDraft(
+  d: ListingDiscount | null | undefined,
+): DiscountDraft {
+  if (!d) return null;
+  return {
+    kind: d.percentage != null ? "percentage" : "amount",
+    value: String(d.percentage ?? d.amount ?? ""),
+    endsAt: d.endsAt ? isoToLagosLocal(d.endsAt) : "",
+  };
 }
 
 export function useListPropertyForm() {
@@ -402,6 +443,12 @@ export function useListPropertyForm() {
           newErrors.bedrooms = "Enter number of bedrooms";
         if (!formData.bathrooms || isNaN(Number(formData.bathrooms)))
           newErrors.bathrooms = "Enter number of bathrooms";
+        if (formData.discount && !(Number(formData.discount.value) > 0)) {
+          errors.discount = DISCOUNT_MESSAGES.needs_value;
+        } else {
+          const err = validateDiscount(toListingDiscount(formData.discount));
+          if (err) errors.discount = DISCOUNT_MESSAGES[err];
+        }
       }
 
       if (step === "location") {

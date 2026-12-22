@@ -5,16 +5,17 @@ import { Button } from "@affilhomes/shared/ui/Button";
 import { FaSearch, FaArrowDown } from "react-icons/fa";
 import { fetchFeaturedProperties, fetchStats } from "@/lib/api";
 import { HeroCarousel } from "@/components/home/HeroCarousel";
-import { PopulatedProperty, Stats } from "@affilhomes/shared/types";
+import { Stats } from "@affilhomes/shared/types";
 import StatsAndPartners from "@/components/home/StatsAndPatners";
 import QuickActions from "@/components/home/QuickActions";
-import { FeaturedProperties } from "@/components/home/FeaturedProperties";
+import { FeaturedSection } from "@/components/home/FeaturedSection";
 import { AICallingSpotlight } from "@/components/home/AICallingSpotlight";
 import { HomeSearchModal } from "@/components/home/HomeSearchModal";
-import { properties } from "@/data/properties";
 import { VerificationStrip } from "@/components/home/VerificationStrip";
 import { PopularAreas } from "@/components/home/PopularAreas";
-import { useFeaturedData } from "@/hooks/useFeaturedData";
+import { useHomeCollection } from "@/hooks/useHomeCollection";
+import { fetchDealProperties } from "@affilhomes/shared/supabase/publicProperties";
+import { DealsSection } from "@/components/home/DealsSection";
 
 export default function HomePage() {
   const [searchModalOpen, setSearchModalOpen] = useState(false);
@@ -23,12 +24,8 @@ export default function HomePage() {
   const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [showScrollButton, setShowScrollButton] = useState(false);
 
-  const {
-    properties: featuredProperties,
-    campaign,
-    isLoading: isLoadingProperties,
-    error: propertyError,
-  } = useFeaturedData();
+  const featured = useHomeCollection(fetchFeaturedProperties);
+  const deals = useHomeCollection(fetchDealProperties);
 
   useEffect(() => {
     const loadStats = async () => {
@@ -96,12 +93,8 @@ export default function HomePage() {
         </div>
       </div>
       <PopularAreas />
-      <FeaturedProperties
-        properties={featuredProperties}
-        propertyError={propertyError}
-        isLoading={isLoadingProperties}
-        campaign={campaign}
-      />
+      <FeaturedSection featured={featured} />
+      <DealsSection deals={deals} />
 
       <VerificationStrip />
 

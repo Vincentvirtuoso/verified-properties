@@ -12,6 +12,15 @@ export type ListingTier = "featured" | "standard";
 
 export type ListingPurpose = "rent" | "sale";
 
+export type ListingDiscount = {
+  /** Fixed amount off, in the listing currency. */
+  amount?: number;
+  /** Percentage off, 0 to 100. */
+  percentage?: number;
+  /** When the discounted price stops applying (ISO 8601, UTC). Required for the listing to show as a deal. */
+  endsAt?: string;
+};
+
 export type PinVisibility = "private" | "public";
 
 export type PropertyLocation = {
@@ -79,10 +88,7 @@ export type Property<Populated extends boolean = false> = {
 
   negotiable?: boolean;
 
-  discount?: {
-    amount?: number;
-    percentage?: number;
-  };
+  discount?: ListingDiscount | null;
 
   location: PropertyLocation;
 

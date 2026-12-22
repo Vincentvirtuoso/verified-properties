@@ -93,7 +93,7 @@ export function Modal({
               role="dialog"
               aria-modal="true"
               className={cn(
-                "w-full max-w-xl overflow-y-auto rounded-t-2xl border border-border bg-card shadow-2xl max-h-[85vh] md:max-h-[80vh] md:rounded-2xl",
+                "w-full max-w-xl overflow-y-auto rounded-t-2xl border border-border bg-card shadow-2xl max-h-[80vh] md:rounded-2xl",
                 className,
               )}
               initial={{ opacity: 0, y: 100, scale: 0.95 }}

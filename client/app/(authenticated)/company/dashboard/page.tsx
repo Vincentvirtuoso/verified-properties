@@ -15,6 +15,8 @@ import {
   LuUserPlus,
   LuClock3,
   LuSettings,
+  LuChevronDown,
+  LuChartBar,
 } from "react-icons/lu";
 import { FaWhatsapp } from "react-icons/fa";
 
@@ -30,7 +32,14 @@ import { ProfileModal } from "@/components/profile/ProfileModal";
 import { TeamMemberRow } from "@/components/company/TeamMemberRow";
 import { AICallingCard } from "@/components/company/AICallingCard";
 import { StatsCard } from "@/components/company/StatsCard";
-import { VerifiedBadge } from "@affilhomes/shared/ui";
+import {
+  Dropdown,
+  DropdownContent,
+  DropdownItem,
+  DropdownSeparator,
+  DropdownTrigger,
+  VerifiedBadge,
+} from "@affilhomes/shared/ui";
 import { CompanyFaqs } from "@/components/company/CompanyFaqs";
 import { useAiPlan } from "@/hooks/useAiPlan";
 
@@ -292,6 +301,14 @@ export default function CompanyDashboardPage() {
     isOwner ||
     (membership?.role === "admin" &&
       (membership.permissions ?? []).includes("manage_billing"));
+  const canViewAnalytics =
+    company?.ownerId === user?._id ||
+    membership?.role === "admin" ||
+    !!membership?.permissions.includes("view_analytics");
+  const canManageListings =
+    company?.ownerId === user?._id ||
+    membership?.role === "admin" ||
+    !!membership?.permissions.includes("manage_listings");
   const isCompanyAdmin = company.team.some(
     (member) => member.userId === user._id && member.role === "admin",
   );
@@ -347,7 +364,6 @@ export default function CompanyDashboardPage() {
             </div>
           </div>
         </div>
-
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {!isVerified && !isPending && (
             <Button
@@ -358,25 +374,52 @@ export default function CompanyDashboardPage() {
               Complete verification
             </Button>
           )}
-          <Button
-            href="/company/team"
-            size="sm"
-            variant="outline"
-            leftIcon={<LuUsers className="h-4 w-4" />}
-          >
-            Manage team
-          </Button>
-          {isCompanyAdmin && (
-            <Button
-              size="sm"
-              leftIcon={<LuSettings className="h-4 w-4" />}
-              variant="outline"
-              href="/company/settings?tab=general"
-            >
-              Company Settings
-            </Button>
-          )}
-        </div>
+
+          <Dropdown placement="bottom-end">
+            <DropdownTrigger className="inline-flex h-8 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-secondary">
+              Quick links
+              <LuChevronDown className="h-4 w-4" />
+            </DropdownTrigger>
+
+            <DropdownContent className="min-w-48">
+              <DropdownItem
+                icon={<LuUsers className="h-4 w-4" />}
+                onClick={() => router.push("/company/team")}
+              >
+                Manage team
+              </DropdownItem>
+
+              {canViewAnalytics && (
+                <DropdownItem
+                  onClick={() => router.push("/company/analytics")}
+                  icon={<LuChartBar className="h-4 w-4" />}
+                >
+                  Company Analytics
+                </DropdownItem>
+              )}
+              {canManageListings && (
+                <DropdownItem
+                  onClick={() => router.push("/company/listings")}
+                  icon={<LuBuilding2 className="h-4 w-4" />}
+                >
+                  Company Listings
+                </DropdownItem>
+              )}
+
+              {isCompanyAdmin && (
+                <>
+                  <DropdownSeparator />
+                  <DropdownItem
+                    icon={<LuSettings className="h-4 w-4" />}
+                    onClick={() => router.push("/company/settings?tab=general")}
+                  >
+                    Company settings
+                  </DropdownItem>
+                </>
+              )}
+            </DropdownContent>
+          </Dropdown>
+        </div>{" "}
       </motion.header>
 
       <motion.section

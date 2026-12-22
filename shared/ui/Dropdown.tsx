@@ -25,6 +25,8 @@ interface DropdownContextType {
   contentRef: React.RefObject<HTMLDivElement | null>;
   placement: DropdownProps["placement"];
   offset: number;
+  // NEW
+  keepOpenOnInsideClick: boolean;
 }
 
 const DropdownContext = createContext<DropdownContextType | undefined>(
@@ -45,6 +47,14 @@ interface DropdownProps {
   placement?: "bottom-start" | "bottom-end" | "top-start" | "top-end";
   offset?: number;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * When true, clicking on items inside the dropdown content will NOT close
+   * the dropdown. Clicking outside the content (or pressing Escape) still
+   * closes it.
+   *
+   * @default false
+   */
+  keepOpenOnInsideClick?: boolean;
 }
 
 export function Dropdown({
@@ -53,6 +63,7 @@ export function Dropdown({
   placement = "bottom-start",
   offset = 8,
   onOpenChange,
+  keepOpenOnInsideClick = false, // NEW
 }: DropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -113,6 +124,7 @@ export function Dropdown({
         contentRef,
         placement,
         offset,
+        keepOpenOnInsideClick, // NEW
       }}
     >
       <div className={cn("relative inline-block", className)}>{children}</div>
@@ -327,6 +339,12 @@ interface DropdownItemProps {
   shortcut?: string;
   destructive?: boolean;
   loading?: boolean;
+  /**
+   * Per-item override for whether clicking this item should close the
+   * dropdown. When omitted, inherits from the parent Dropdown's
+   * `keepOpenOnInsideClick` prop.
+   */
+  closeOnSelect?: boolean;
 }
 
 export function DropdownItem({
@@ -338,13 +356,19 @@ export function DropdownItem({
   shortcut,
   destructive = false,
   loading = false,
+  closeOnSelect, // NEW
 }: DropdownItemProps) {
-  const { setIsOpen } = useDropdownContext();
+  const { setIsOpen, keepOpenOnInsideClick } = useDropdownContext();
+
+  // Effective: per-item override wins, otherwise the dropdown's default.
+  const shouldCloseOnSelect = closeOnSelect ?? !keepOpenOnInsideClick;
 
   const handleClick = () => {
     if (disabled) return;
     onClick?.();
-    setIsOpen(false);
+    if (shouldCloseOnSelect) {
+      setIsOpen(false);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
