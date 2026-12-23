@@ -55,10 +55,6 @@ function AgentAIPlans() {
         ownerId={user._id}
         canManage
         verified={user.agentProfile?.verificationStatus === "verified"}
-        breadcrumbs={[
-          { href: "/dashboard", label: "Dashboard" },
-          { label: "AI calling plans" },
-        ]}
         listings={loaded?.listings}
         agent={loaded?.agent}
       />
