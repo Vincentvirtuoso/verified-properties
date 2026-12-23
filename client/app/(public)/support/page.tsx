@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import SupportClient from "./SupportClient";
 
 export const metadata: Metadata = {
-  title: "Support Center & Help FAQs | Verified Properties",
+  title: "Support Center & Help FAQs | Vetting Properties",
   description:
     "Get immediate help, browse answered frequently asked questions, or get in touch directly with our real estate support specialists.",
   keywords: [
@@ -13,11 +13,11 @@ export const metadata: Metadata = {
     "property help desk",
   ],
   openGraph: {
-    title: "Support Center & Help FAQs | Verified Properties",
+    title: "Support Center & Help FAQs | Vetting Properties",
     description:
       "Get immediate help, browse answered FAQs, or contact our support team.",
     url: `${process.env.NEXT_PUBLIC_CLIENT_URL}/support`,
-    siteName: "Verified Properties",
+    siteName: process.env.NEXT_PUBLIC_APP_NAME,
     type: "website",
   },
   alternates: {
@@ -33,7 +33,7 @@ export default function SupportPage() {
     description: "Get help, browse FAQs, or contact our support team.",
     provider: {
       "@type": "RealEstateAgent",
-      name: "Verified Properties",
+      name: process.env.NEXT_PUBLIC_APP_NAME,
       url: `${process.env.NEXT_PUBLIC_CLIENT_URL}`,
     },
   };

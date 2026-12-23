@@ -1,5 +1,5 @@
 {
-  "name": "Verified Properties",
+  "name": process.env.NEXT_PUBLIC_APP_NAME,
   "short_name": "VerifiedProp.",
   "icons": [
     {

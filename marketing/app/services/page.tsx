@@ -75,7 +75,7 @@ const SERVICES: Service[] = [
 
 const FLOW = [
   {
-    title: "Verified Properties",
+    title: process.env.NEXT_PUBLIC_APP_NAME,
     body: "Company information, services and credentials.",
   },
   {

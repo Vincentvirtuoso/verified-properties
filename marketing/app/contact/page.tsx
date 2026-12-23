@@ -2,7 +2,7 @@ import { Pending } from "@/components/Pending";
 
 export const metadata = {
   title: "Contact",
-  description: "How to contact Verified Properties.",
+  description: "How to contact Vetting Properties.",
   alternates: { canonical: "/contact" },
 };
 

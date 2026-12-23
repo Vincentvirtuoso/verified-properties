@@ -64,7 +64,7 @@ export function RadioGroup({
                 "hover:-translate-y-0.5 hover:shadow-md",
                 "focus-within:ring-2 focus-within:ring-primary-400 focus-within:ring-offset-2 focus-within:ring-offset-background",
                 isSelected
-                  ? "border-primary bg-muted/20"
+                  ? "border-primary bg-muted/10"
                   : "border-border bg-card hover:border-muted/30",
               )}
             >

@@ -16,7 +16,7 @@ const COMPANY_IMAGE =
 export const metadata: Metadata = {
   title: "About",
   description:
-    "Learn about Verified Properties, our approach to real estate and the principles behind our platform in Nigeria.",
+    "Learn about Vetting Properties, our approach to real estate and the principles behind our platform in Nigeria.",
   alternates: { canonical: "/about" },
 };
 
@@ -47,7 +47,7 @@ export default function AboutPage() {
   return (
     <main>
       <PageHero
-        eyebrow="About Verified Properties"
+        eyebrow="About Vetting Properties"
         title="A clearer way to navigate real estate."
         description="We help people discover property opportunities and approach property transactions with better information and support."
         breadcrumbs={[{ label: "About" }]}
@@ -64,7 +64,7 @@ export default function AboutPage() {
 
               <div className="mt-5 space-y-4 text-sm leading-7 text-muted sm:text-base">
                 <p>
-                  Verified Properties is a real estate business focused on
+                  Vetting Properties is a real estate business focused on
                   helping people find property opportunities and navigate
                   transactions with greater confidence.
                 </p>

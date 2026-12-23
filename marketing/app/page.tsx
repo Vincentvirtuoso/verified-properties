@@ -21,9 +21,9 @@ const INTRO_IMAGE =
   "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=85";
 
 export const metadata: Metadata = {
-  title: { absolute: "Real estate in Nigeria | Verified Properties" },
+  title: { absolute: "Real estate in Nigeria | Vetting Properties" },
   description:
-    "Learn how Verified Properties supports property discovery, professional connections and more informed property decisions in Nigeria.",
+    "Learn how Vetting Properties supports property discovery, professional connections and more informed property decisions in Nigeria.",
   alternates: { canonical: "/" },
 };
 
@@ -121,7 +121,7 @@ export default function HomePage() {
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-7 text-neutral-300">
-              Verified Properties helps people explore property opportunities,
+              Vetting Properties helps people explore property opportunities,
               connect with professionals and better understand the process
               involved.
             </p>
@@ -141,7 +141,7 @@ export default function HomePage() {
           <div className="grid items-center gap-9 lg:grid-cols-2 lg:gap-14">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-300">
-                About Verified Properties
+                About Vetting Properties
               </p>
 
               <h2 className="mt-3 max-w-xl text-balance text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">

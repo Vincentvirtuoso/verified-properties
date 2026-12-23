@@ -16,12 +16,12 @@ export const metadata: Metadata = {
     ? new URL(process.env.NEXT_PUBLIC_SITE_URL)
     : undefined,
   title: {
-    default: "Verified Properties",
-    template: "%s | Verified Properties",
+    default: process.env.NEXT_PUBLIC_APP_NAME!,
+    template: `%s |  ${process.env.NEXT_PUBLIC_APP_NAME}`,
   },
-  applicationName: "Verified Properties",
+  applicationName: process.env.NEXT_PUBLIC_APP_NAME,
   description:
-    "Sign in to manage your properties, enquiries and requests on Verified Properties.",
+    "Sign in to manage your properties, enquiries and requests on Vetting Properties.",
   robots: { index: false, follow: false },
 };
 
@@ -30,6 +30,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  console.log(process.env.NEXT_PUBLIC_APP_NAME);
+
   return (
     <html
       lang="en"

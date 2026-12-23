@@ -1,6 +1,7 @@
 # Backend foundation: report
 
 ## Gaps found before changes
+
 - `company_members` select policy queried itself, so it recursed forever. Every team or company read failed.
 - `profiles` update policy let users change their own `roles`, `company_id`, `company_role`, `is_email_verified` and agent `verificationStatus` (privilege escalation).
 - AuthContext `companies` was always `[]`, so the company dashboard and team page always showed "No Company Found".
@@ -14,7 +15,9 @@
 - The listing form saved `File` objects to localStorage, which broke uploads after a reload.
 
 ## Migration created (none modified)
+
 `supabase/migrations/006_backend_foundation.sql`:
+
 - GRANTs.
 - Non-recursive membership helpers: `is_company_member`, `is_company_admin`, `shares_company_with`, `can_publish_listings`.
 - Replaced the recursive policy. Teammates can view each other.
@@ -28,6 +31,7 @@
 - Storage buckets `property-images` (public), `avatars` (public), `property-documents` (private), `company-documents` (private). Users can only write inside their own `<user_id>/` folder.
 
 ## Files changed
+
 - client/contexts/AuthContext.tsx
 - client/lib/supabase/auth.ts
 - client/lib/supabase/companies.ts
@@ -44,9 +48,10 @@
 - client/app/(authenticated)/list-property/hooks/useListPropertyForm.ts
 - client/proxy.ts (all `/company/*` pages are now protected)
 - server/README.md
-- supabase/tests/*
+- supabase/tests/\*
 
 ## Verification
+
 - `next build`: passes (34 routes). `tsc`: clean. ESLint: no new errors on changed files.
 - The SQL was run on a local Postgres with stand-ins for Supabase's auth and storage, applying 001, 005 and 006 in order. Then `supabase/tests/backend_foundation.test.sql` checked:
   - the sign-up profile and phone
@@ -65,6 +70,7 @@
 - **Not verified:** the app was not run against your real Supabase project. Logins, uploads and listings need a manual test after you apply 006.
 
 ## Still incomplete / manual steps
+
 1. Apply `006_backend_foundation.sql` to your Supabase project (SQL editor or `supabase db push`).
 2. In Supabase, go to Auth, then URL Configuration. Add `<your-site>/auth/callback` to Redirect URLs.
 3. New listings save as **draft**. They can only be published (`active`) by a verified agent or a member of a verified company. No admin screen exists yet to verify accounts, so set `verification_status` / `agentProfile.verificationStatus` in Supabase for now.
@@ -72,19 +78,22 @@
 5. Not built: inviting company members (no invitation flow), company listings page (still a placeholder), avatar upload at sign-up, inquiries/transactions UI, boosts.
 
 ## Merge (feature-backend-supabase-foundation)
+
 Combined the uploaded branch (new Saved Properties, Enquiries, AI Calling pages, design updates) with the backend fixes that had been dropped:
+
 - lib/supabase/auth.ts: phone/WhatsApp at sign-up, sendPasswordResetEmail, updatePassword (reset-password page needed it — build was broken)
 - forgot-password: real reset email again
 - AuthContext + lib/supabase/companies.ts: loads the user's company and team (fixes "No Company Found"); company sign-up uploads logo/CAC
 - register / complete-registration: confirmation link goes through /auth/callback
 - list-property page + form hook: saves as draft, clears form, returns to /dashboard
-- proxy.ts: all /company/* pages require login
+- proxy.ts: all /company/\* pages require login
 - dashboard: your edits kept, real listings restored
 - package-lock.json refreshed (it was out of sync with package.json)
-`next build` passes (37 routes).
-Still open: Enquiries and Saved Properties use sample data; welcome page links to /dashboard/listings, which doesn't exist.
+  `next build` passes (37 routes).
+  Still open: Enquiries and Saved Properties use sample data; welcome page links to /dashboard/listings, which doesn't exist.
 
 ## Step 1 — Public property pages on real data
+
 - New migration `007_public_listings.sql` (run after 006). Adds two read-only functions:
   - `get_public_listing_owners(uuid[])`: name, photo, contact, verification and company card, only for people who have an active listing. The profiles/companies tables stay private.
   - `get_public_listing_document_types(uuid[])`: which documents (e.g. C of O) an active listing has; file links are never returned.
@@ -97,6 +106,7 @@ Still open: Enquiries and Saved Properties use sample data; welcome page links t
 - Only ACTIVE listings appear publicly. New listings are drafts until a publish step exists (step 4), so the pages will be empty until a listing is set to active in Supabase.
 
 ## Step 2 — Saved Properties on real data
+
 - New migration `008_saved_properties.sql` (run after 007): `saved_properties` table (user, property, saved date). Each user can only see, add and remove their own saved items, and only live (active) listings can be saved.
 - `client/lib/supabase/savedProperties.ts` (new): load saved IDs, load saved listings, save, unsave.
 - `client/contexts/SavedPropertiesContext.tsx` (new, mounted in `app/layout.tsx`): one shared saved list for the whole app.
@@ -113,6 +123,7 @@ Still open: Enquiries and Saved Properties use sample data; welcome page links t
 Run `013_admin_moderation.sql` in the Supabase SQL Editor after 012.
 
 **What admins now control (Admin page → tabs)**
+
 - **Listings**: Publish now means "Submit for review". A listing goes live only when an admin approves it. Every property document must be approved first. Changing price, location or listing type, or adding/replacing/removing documents, takes a live listing down and sends it back to review. Title/description edits don't. Owners can hide and re-show an approved listing without a new review.
 - **Verification**: agents upload a government ID (NIN, passport, driver's licence, voter's card) on `/verification`. Admins review ID cards, company CAC documents and agents/companies themselves. An agent can't be approved until their ID is approved.
 - **Videos**: owners upload a video file per listing on My Listings (up to 500 MB; your Supabase plan's upload limit also applies, 50 MB on Free). Admins watch it, then Approve / Reject / Request changes. Only videos for approved, live listings from verified owners can be approved. Approved videos are posted to the Affilhomes YouTube channel. When a listing is sold, rented or hidden, its video switches to unlisted. Rejected video files are deleted after 30 days unless an appeal is open.
@@ -128,11 +139,12 @@ Every decision needs a reason. The database enforces this too.
 
 **Files**: `supabase/migrations/013_admin_moderation.sql`, `supabase/tests/admin_moderation.test.sql`, `client/lib/supabase/{admin,moderation,jv}.ts`, `client/lib/youtube.ts`, `client/app/api/admin/videos/[id]/publish/route.ts`, `client/app/api/cron/videos/route.ts`, `client/app/(authenticated)/admin/*`, `my-listings`, `(auth)/verification`, `company/enquiries`, `company/listings`, `list-property`, JV pages, support form, UserMenu, EnquiryThread, publicProperties/properties mapping, `proxy.ts` (`/verification` requires login).
 
-**Environment variables (server only, never NEXT_PUBLIC_)**
+**Environment variables (server only, never NEXT*PUBLIC*)**
+
 - `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`: from a Google Cloud OAuth client with the YouTube Data API v3 enabled, authorised by the Affilhomes Google account that owns the channel (scopes `youtube.upload` and `youtube`). Until these are set, approved videos wait, and nothing breaks.
 - `CRON_SECRET`: any long random string.
 - `SUPABASE_SERVICE_ROLE_KEY`: used **only** by `/api/cron/videos`, which runs with no user signed in.
-- `NEXT_PUBLIC_SITE_URL`: e.g. https://affilhomes.com (used in YouTube descriptions).
+- `NEXT_PUBLIC_SITE_URL`: e.g. https://vetting-properties.com (used in YouTube descriptions).
 
 **Schedule** `GET /api/cron/videos` every 15 minutes with header `Authorization: Bearer <CRON_SECRET>` (Vercel Cron, cron-job.org, etc.). It retries YouTube posts, keeps video privacy in sync with listing status, and deletes rejected files after 30 days.
 

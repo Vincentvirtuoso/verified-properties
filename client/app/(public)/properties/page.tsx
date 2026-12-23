@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     description:
       "Browse our curated selection of verified properties for sale and rent.",
     url: `${process.env.NEXT_PUBLIC_CLIENT_URL}/properties`,
-    siteName: "Verified Properties",
+    siteName: process.env.NEXT_PUBLIC_APP_NAME,
     type: "website",
     images: [
       {

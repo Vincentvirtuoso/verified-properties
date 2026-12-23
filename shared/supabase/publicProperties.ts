@@ -64,7 +64,7 @@ function mapPublicCompany(row: any): Company {
 const unknownOwner = (id: string): PopulatedUser =>
   ({
     _id: id,
-    name: "Verified Properties member",
+    name: "Vetting Properties member",
     email: "",
     roles: [],
     activeRole: "agent",

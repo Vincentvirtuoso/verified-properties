@@ -28,7 +28,7 @@ export type NotificationCopy = {
 };
 
 const EMAIL_CLOSING =
-  "Sign in to Verified Properties to see the details. For your privacy, this email does not include any information about your account or firm.";
+  "Sign in to Vetting Properties to see the details. For your privacy, this email does not include any information about your account or firm.";
 
 export const NOTIFICATION_COPY: Record<NotificationKind, NotificationCopy> = {
   "firm.listed": {
@@ -36,11 +36,11 @@ export const NOTIFICATION_COPY: Record<NotificationKind, NotificationCopy> = {
     body: "Your firm is visible in the consultant directory.",
     link: { app: "marketing", path: "/firm" },
     emailSubject: "Your firm is now listed",
-    emailText: `Your firm is now visible in the Verified Properties consultant directory.\n\n${EMAIL_CLOSING}`,
+    emailText: `Your firm is now visible in the Vetting Properties consultant directory.\n\n${EMAIL_CLOSING}`,
   },
   "firm.suspended": {
     title: "Your firm has been suspended",
-    body: "Your firm is not visible in the directory. Contact Verified Properties for details.",
+    body: "Your firm is not visible in the directory. Contact Vetting Properties for details.",
     link: { app: "marketing", path: "/firm" },
     emailSubject: "Action: your firm has been suspended",
     emailText: `Your firm has been suspended and is not visible in the consultant directory.\n\n${EMAIL_CLOSING}`,
@@ -50,7 +50,7 @@ export const NOTIFICATION_COPY: Record<NotificationKind, NotificationCopy> = {
     body: "Your firm has been taken off the directory until a staff member accepts the current terms.",
     link: { app: "marketing", path: "/firm" },
     emailSubject: "Action needed: accept the updated terms",
-    emailText: `Your firm has been taken off the consultant directory until a staff member accepts the current Verified Properties terms.\n\n${EMAIL_CLOSING}`,
+    emailText: `Your firm has been taken off the consultant directory until a staff member accepts the current Vetting Properties terms.\n\n${EMAIL_CLOSING}`,
   },
 };
 

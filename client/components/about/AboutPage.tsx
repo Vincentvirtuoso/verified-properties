@@ -12,7 +12,7 @@ export default function AboutPage({
       <section className="border-b border-border bg-card">
         <div className="mx-auto max-w-7xl px-5 py-20 md:px-8 md:py-28">
           <p className="mb-5 text-sm font-semibold uppercase tracking-widest text-primary">
-            About Verified Properties
+            About Vetting Properties
           </p>
 
           <h1 className="max-w-4xl text-4xl font-bold leading-tight tracking-tight text-foreground md:text-6xl">
@@ -69,9 +69,7 @@ export default function AboutPage({
                 <h3 className="mb-3 text-xl font-semibold text-foreground">
                   {item.title}
                 </h3>
-                <p className="leading-7 text-muted">
-                  {item.description}
-                </p>
+                <p className="leading-7 text-muted">{item.description}</p>
               </article>
             ))}
           </div>
@@ -93,9 +91,7 @@ export default function AboutPage({
                 <h3 className="mb-2 text-lg font-semibold text-foreground">
                   {value.title}
                 </h3>
-                <p className="leading-7 text-muted">
-                  {value.description}
-                </p>
+                <p className="leading-7 text-muted">{value.description}</p>
               </article>
             ))}
           </div>
@@ -105,9 +101,7 @@ export default function AboutPage({
           <p className="max-w-3xl text-2xl font-semibold leading-relaxed md:text-3xl">
             {content.tagline}
           </p>
-          <p className="mt-5 text-sm text-white/80">
-            Powered by Affilhomes.
-          </p>
+          <p className="mt-5 text-sm text-white/80">Powered by Affilhomes.</p>
         </section>
       </div>
     </div>
