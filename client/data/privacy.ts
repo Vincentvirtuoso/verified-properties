@@ -323,9 +323,9 @@ export const privacyContent: LegalDocumentContent = {
 
         paragraph("Phone: 0707 766 555 7391"),
 
-        paragraph("Email: [Insert official privacy or company email]"),
+        paragraph("Email: affilhomesltd@gmail.com"),
 
-        paragraph("Address: [Insert registered business address]"),
+        paragraph("Address: 8a, Dar‑Es‑Salam, Wuse 2, Abuja"),
 
         paragraph(
           "We are committed to addressing privacy concerns in accordance with applicable data protection laws."
