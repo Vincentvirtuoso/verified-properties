@@ -1,12 +1,12 @@
 "use client";
 
 import type { IconType } from "react-icons";
-import { Fragment, Suspense, useEffect, useState } from "react";
+import { Fragment, ReactNode, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { fetchMyListings } from "@affilhomes/shared/supabase";
-import { Avatar } from "@affilhomes/shared/ui";
+import { Avatar, Skeleton } from "@affilhomes/shared/ui";
 import { Button } from "@affilhomes/shared/ui/Button";
 import {
   Role,
@@ -226,41 +226,78 @@ function ListingStatusRow({ item }: { item: PopulatedProperty }) {
 function RecentListings({
   title,
   listings,
+  loading = false,
   viewAllHref,
   renderItem,
 }: {
   title: string;
   listings: PopulatedProperty[];
+  loading?: boolean;
   viewAllHref?: string;
-  renderItem?: (item: PopulatedProperty) => React.ReactNode;
+  renderItem?: (item: PopulatedProperty) => ReactNode;
 }) {
-  return (
-    <section>
-      <h3 className="mb-4 text-lg font-semibold">{title}</h3>
+  const visibleListings = listings.slice(0, 3);
 
-      {listings.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-muted/50 p-8 text-center">
-          <p className="text-muted">No listings found yet.</p>
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+
+        {!loading && listings.length > 0 && (
+          <span className="text-xs text-muted-foreground">
+            {listings.length} {listings.length === 1 ? "listing" : "listings"}
+          </span>
+        )}
+      </div>
+
+      {loading ? (
+        renderItem ? (
+          <div
+            className="space-y-3"
+            aria-label="Loading listings"
+            aria-busy="true"
+          >
+            {[1, 2, 3].map((item) => (
+              <RecentListingRowSkeleton key={item} />
+            ))}
+          </div>
+        ) : (
+          <div
+            className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+            aria-label="Loading listings"
+            aria-busy="true"
+          >
+            {[1, 2, 3].map((item) => (
+              <PropertyCardSkeleton key={item} />
+            ))}
+          </div>
+        )
+      ) : listings.length === 0 && !loading ? (
+        <div className="rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-10 text-center">
+          <p className="text-sm font-medium text-foreground">No listings yet</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Your recent listings will appear here.
+          </p>
         </div>
       ) : (
         <>
           {renderItem ? (
             <div className="space-y-3">
-              {listings.slice(0, 3).map((item) => (
+              {visibleListings.map((item) => (
                 <Fragment key={item._id}>{renderItem(item)}</Fragment>
               ))}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {listings.slice(0, 3).map((item) => (
+              {visibleListings.map((item) => (
                 <PropertyCard key={item._id} {...item} />
               ))}
             </div>
           )}
 
           {viewAllHref && (
-            <div className="mt-6 flex justify-center">
-              <Button href={viewAllHref} variant="outline" className="px-8">
+            <div className="flex justify-center pt-2">
+              <Button href={viewAllHref} variant="outline" size="sm">
                 View all listings
               </Button>
             </div>
@@ -268,6 +305,40 @@ function RecentListings({
         </>
       )}
     </section>
+  );
+}
+
+function RecentListingRowSkeleton() {
+  return (
+    <div className="flex gap-3 rounded-2xl border border-border bg-card p-3">
+      <Skeleton className="h-20 w-24 shrink-0 rounded-xl" />
+
+      <div className="min-w-0 flex-1 space-y-2 py-1">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-3 w-1/2" />
+        <Skeleton className="h-3 w-2/3" />
+      </div>
+    </div>
+  );
+}
+
+function PropertyCardSkeleton() {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      <Skeleton className="aspect-4/3 w-full rounded-none" />
+
+      <div className="space-y-3 p-4">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-3 w-1/2" />
+        <Skeleton className="h-4 w-2/5" />
+
+        <div className="flex gap-3 pt-1">
+          <Skeleton className="h-3 w-1/4" />
+          <Skeleton className="h-3 w-1/4" />
+          <Skeleton className="h-3 w-1/4" />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -322,16 +393,29 @@ function AgentOverview({ user }: { user: PopulatedUser }) {
   const agentProfile = user.agentProfile;
   const subRole = agentProfile?.subRole;
   const [agentListings, setAgentListings] = useState<PopulatedProperty[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
+
+    setLoading(true);
+    setAgentListings([]);
+
     fetchMyListings(user)
       .then((rows) => {
         if (!cancelled) {
           setAgentListings(rows.filter((p) => p.ownerType === "agent"));
         }
       })
-      .catch((error) => console.error("Failed to load listings:", error));
+      .catch((error) => {
+        if (!cancelled) {
+          console.error("Failed to load listings:", error);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
     return () => {
       cancelled = true;
     };
@@ -454,6 +538,7 @@ function AgentOverview({ user }: { user: PopulatedUser }) {
         listings={agentListings}
         viewAllHref={tabHref("listings")}
         renderItem={(item) => <ListingStatusRow item={item} />}
+        loading={loading}
       />
     </div>
   );

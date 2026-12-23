@@ -40,8 +40,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ) => {
     const baseStyles = cn(
       "inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 group cursor-pointer",
+      !disableFocus && "focus:outline-none focus:ring-offset-0 focus:ring-2",
       !disableFocus &&
-        "focus:outline-none focus:ring-offset-0 focus:ring-2 focus:ring-ring",
+        (variant === "danger"
+          ? "focus:ring-destructive/40"
+          : "focus:ring-ring"),
       "disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100",
       "active:scale-95",
       {

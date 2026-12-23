@@ -309,6 +309,8 @@ export default function CompanyDashboardPage() {
     company?.ownerId === user?._id ||
     membership?.role === "admin" ||
     !!membership?.permissions.includes("manage_listings");
+  const canConfigureAi =
+    company?.ownerId === user?._id || membership?.role === "admin";
   const isCompanyAdmin = company.team.some(
     (member) => member.userId === user._id && member.role === "admin",
   );
@@ -388,6 +390,16 @@ export default function CompanyDashboardPage() {
               >
                 Manage team
               </DropdownItem>
+              {canConfigureAi && (
+                <DropdownItem
+                  icon={<LuSparkles className="h-4 w-4" />}
+                  onClick={() =>
+                    router.push("/company/settings?tab=ai-calling")
+                  }
+                >
+                  Configure AI
+                </DropdownItem>
+              )}
 
               {canViewAnalytics && (
                 <DropdownItem

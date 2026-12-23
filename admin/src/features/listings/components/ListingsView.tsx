@@ -49,6 +49,32 @@ const FILTER_OPTIONS: { value: Filter; label: string }[] = [
   { value: "rejected", label: "Rejected" },
 ];
 
+const LISTING_QUICK_REASONS = {
+  approve: [
+    "Property details and supporting documents verified",
+    "Ownership documents are satisfactory",
+    "Property information is accurate and complete",
+    "Photos accurately represent the property",
+    "Meets Affilhomes listing requirements",
+  ],
+  more_info: [
+    "Please provide missing ownership documents",
+    "Please upload clearer copies of the documents",
+    "Please correct inconsistencies in property details",
+    "Please provide proof of ownership or authorization",
+    "Please upload clearer property photos",
+    "Please clarify the property's location",
+  ],
+  reject: [
+    "Ownership or authorization could not be verified",
+    "Documents appear invalid or inconsistent",
+    "Property information is misleading or inaccurate",
+    "Duplicate property listing",
+    "Property does not meet listing requirements",
+    "Suspected fraudulent or misleading submission",
+  ],
+} satisfies Record<"approve" | "more_info" | "reject", string[]>;
+
 const EMPTY_COPY: Record<Filter, { title: string; message: string }> = {
   none: {
     title: "Nothing here yet",
@@ -472,6 +498,7 @@ function ListingReview({
             more_info: "Request changes",
             reject: "Reject listing",
           }}
+          quickReasons={LISTING_QUICK_REASONS}
           onDecide={async (decision, reason) => {
             await reviewListing(listing.id, decision, reason);
             onDone();

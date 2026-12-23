@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Toggle, Field as Input } from "@affilhomes/shared/ui";
 import { AICallNumbers } from "./AICallNumbers";
 import { PropertyOwnerType } from "@/types";
+import { useAssistantConfig } from "@/hooks/useAssistantConfig";
 
 type AssistantConfig = {
   assistant_name: string;
@@ -99,48 +100,22 @@ export function AICallingSettings({
   canEdit: boolean;
   canActivate: boolean;
 }) {
-  const [config, setConfig] = useState<AssistantConfig>(DEFAULTS);
   const [saved, setSaved] = useState<AssistantConfig>(DEFAULTS);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{
     type: "ok" | "error";
     text: string;
   } | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const { config, setConfig, loading } = useAssistantConfig(ownerType, ownerId);
 
-    createClient()
-      .from("ai_assistant_configs")
-      .select("assistant_name, greeting, auto_call")
-      .eq("owner_type", ownerType)
-      .eq("owner_id", ownerId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (cancelled) return;
-        const next = data
-          ? {
-              assistant_name: data.assistant_name,
-              greeting: data.greeting,
-              auto_call: data.auto_call,
-            }
-          : DEFAULTS;
-        setConfig(next);
-        setSaved(next);
-        setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [ownerId, ownerType]);
+ if (loading || !config) return <AssistantSettingsSkeleton />;
 
   const dirty = JSON.stringify(config) !== JSON.stringify(saved);
   const nameValid = config.assistant_name.trim().length > 0;
 
   const save = async () => {
-    if (!canEdit || !dirty || !nameValid) return;
+    if (!canEdit || !dirty || !nameValid||!config) return;
     setSaving(true);
     setStatus(null);
 

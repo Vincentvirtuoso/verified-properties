@@ -137,13 +137,6 @@ const LoginForm = () => {
       />
 
       <div className="flex items-center justify-between text-sm pt-2">
-        <Checkbox
-          label="Remember me"
-          name="rememberMe"
-          checked={formData.rememberMe}
-          onChange={handleChange}
-        />
-
         <a
           href="/forgot-password"
           className="text-violet-600 hover:text-violet-700 font-medium hover:underline transition-colors"

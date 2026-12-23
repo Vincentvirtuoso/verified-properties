@@ -3,6 +3,7 @@ import { createClient } from "@affilhomes/shared/supabase/client";
 import { uploadUserFile, slugifyTitle } from "@affilhomes/shared/supabase";
 import { isInNigeria } from "@affilhomes/shared/utils/geo";
 import {
+  ListingDiscount,
   MEDIA_SECTIONS,
   Role,
   type MediaSection,
@@ -12,10 +13,12 @@ import {
   type PropertyType,
 } from "@affilhomes/shared/types";
 import {
+  DiscountError,
   DOCUMENT_TYPES,
   isAuthServiceError,
   PROPERTY_FEATURES,
   PROPERTY_TYPES_BY_CATEGORY,
+  validateDiscount,
 } from "@/utils";
 import { MAX_IMAGES } from "@/app/(authenticated)/list-property/components/constants";
 import { createClientFromServer } from "@affilhomes/shared/supabase/server";
@@ -39,6 +42,59 @@ const DOCUMENT_TYPE_VALUES = new Set<string>(
 const FEATURE_VALUES = new Set<string>(
   PROPERTY_FEATURES.map((feature) => feature.value),
 );
+const DISCOUNT_ERROR_MESSAGES: Record<DiscountError, string> = {
+  needs_value: "Enter a discount amount or percentage.",
+  bad_percentage: "Percentage must be between 1 and 100.",
+  needs_end_date: "Choose when the offer ends.",
+  end_date_in_past: "The offer end time must be in the future.",
+};
+
+function parseDiscount(
+  value: FormDataEntryValue | null,
+): { value: ListingDiscount | null } | { error: string } {
+  if (typeof value !== "string" || !value) return { value: null };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return { error: "Invalid discount" };
+  }
+  if (!parsed || typeof parsed !== "object") return { value: null };
+
+  const d = parsed as Record<string, unknown>;
+  const amount =
+    typeof d.amount === "number" && Number.isFinite(d.amount)
+      ? d.amount
+      : undefined;
+  const percentage =
+    typeof d.percentage === "number" && Number.isFinite(d.percentage)
+      ? d.percentage
+      : undefined;
+  const endsAt =
+    typeof d.endsAt === "string" && d.endsAt ? d.endsAt : undefined;
+
+  if (amount === undefined && percentage === undefined) {
+    return { error: DISCOUNT_ERROR_MESSAGES.needs_value };
+  }
+  if (amount !== undefined && percentage !== undefined) {
+    return { error: "Choose either an amount or a percentage, not both." };
+  }
+  if (endsAt !== undefined && Number.isNaN(Date.parse(endsAt))) {
+    return { error: "Invalid discount end date." };
+  }
+
+  const discount: ListingDiscount = {
+    ...(amount !== undefined ? { amount } : {}),
+    ...(percentage !== undefined ? { percentage } : {}),
+    ...(endsAt ? { endsAt } : {}),
+  };
+
+  const err = validateDiscount(discount);
+  if (err) return { error: DISCOUNT_ERROR_MESSAGES[err] };
+
+  return { value: discount };
+}
 const ACCEPTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const MAX_DOCUMENTS = 20;
@@ -68,6 +124,7 @@ type ListingInput = {
   area: number;
   images: { file: File; section: MediaSection }[];
   documents: { file: File; type: PropertyDocumentType }[];
+  discount: ListingDiscount | null;
   declaredDocuments: PropertyDocumentType[];
 };
 
@@ -167,6 +224,8 @@ function parseListing(
   const features = parseJsonArray(form.get("features")).filter(
     (f): f is PropertyFeature => typeof f === "string" && FEATURE_VALUES.has(f),
   );
+  const discountResult = parseDiscount(form.get("discount"));
+  if ("error" in discountResult) return fail(discountResult.error);
 
   const rawImages = form.getAll("images");
   if (rawImages.length > MAX_IMAGES)
@@ -214,6 +273,7 @@ function parseListing(
       category: typedCategory,
       propertyType,
       features,
+      discount:discountResult.value,
       price,
       currency,
       negotiable: str("negotiable") === "true",
@@ -375,6 +435,7 @@ export async function POST(request: Request) {
       bathrooms: input.bathrooms,
       area: input.area,
       declared_document_types: input.declaredDocuments,
+      discount:input.discount,
       document_status: hasDeclaredDocs ? "declared" : "none",
       video_links: [],
       company_id: companyId,

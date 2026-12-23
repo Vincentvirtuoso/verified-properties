@@ -17,6 +17,7 @@ export function FilterChips<T extends string>({
     >
       {options.map((o) => {
         const active = o.value === value;
+
         return (
           <button
             key={o.value}
@@ -31,8 +32,10 @@ export function FilterChips<T extends string>({
             ].join(" ")}
           >
             {o.label}
+
             {o.count !== undefined && (
               <span
+                aria-label={`${o.count} items`}
                 className={`rounded-full px-1.5 text-[10px] tabular-nums ${
                   active
                     ? "bg-primary-foreground/20"

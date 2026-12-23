@@ -23,6 +23,7 @@ import {
   LuStar,
   LuBuilding,
   LuFileText,
+  LuVideo,
 } from "react-icons/lu";
 import { FiBarChart2 } from "react-icons/fi";
 import { Button, IconButton, Spinner } from "@affilhomes/shared/ui";
@@ -119,6 +120,13 @@ function buildAdminLinks(data: AdminLinkData): AdminLink[] {
       category: "Moderation",
       permission: "moderation",
       ...withSlot(count(data.verificationCount)),
+    },
+    {
+      href: "/videos",
+      label: "Videos",
+      icon: <LuVideo />,
+      category: "Moderation",
+      permission: "moderation",
     },
     {
       href: "/appeals",

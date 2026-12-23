@@ -4,10 +4,8 @@ import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/contexts/AuthContext";
-// import { useEntitlements } from "@/hooks/useEntitlements";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@affilhomes/shared/ui/Skeleton";
-// import { UpgradeToProCTA } from "@/components/common/UpgradeToProCTA";
 import { AICallingSettings } from "@/components/company/AICallingSettings";
 import { FaqEditor } from "@/components/company/FaqEditor";
 import { DocumentsPanel } from "@/components/company/DocumentsPanel";
@@ -151,12 +149,6 @@ function SettingsContent() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <Breadcrumbs
-        items={[
-          { href: "/company/dashboard", label: "Dashboard" },
-          { label: "Settings" },
-        ]}
-      />
       <header>
         <h1 className="text-2xl font-bold text-foreground">Settings</h1>
         <p className="mt-1 text-sm text-muted">{company.name}</p>

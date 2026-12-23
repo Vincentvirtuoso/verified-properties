@@ -10,7 +10,7 @@ import { StepMedia } from "./components/StepMedia";
 import { StepReview } from "./components/StepReview";
 import { StepNav } from "./components/StepNav";
 import { FeatureTour } from "@/components/common/FeatureTour";
-import { useListPropertyForm, STEPS } from "./hooks/useListPropertyForm";
+import { useListPropertyForm, STEPS, toListingDiscount } from "./hooks/useListPropertyForm";
 import type {
   ListPropertyFormData,
   ListPropertyStep,
@@ -364,6 +364,10 @@ export default function ListPropertyPage() {
 
       if (listableCompanies.length > 0 && formData.companyId) {
         payload.append("listingFor", formData.companyId);
+      }
+      const discount = toListingDiscount(formData.discount);
+      if (discount) {
+        payload.append("discount", JSON.stringify(discount));
       }
 
       payload.append("address", formData.address);

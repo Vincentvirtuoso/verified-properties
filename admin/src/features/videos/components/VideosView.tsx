@@ -1,74 +1,179 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  AdminVideoCounts,
   documentLink,
+  fetchAdminVideoCounts,
   fetchAdminVideos,
   postVideoToYouTube,
   reviewVideo,
   type AdminVideo,
 } from "@affilhomes/shared/supabase/admin";
 import { Button } from "@affilhomes/shared/ui/Button";
-import { Empty, FilterChips, ReviewActions, StatusPill } from "@/components/ui/ReviewActions";
+import {
+  Empty,
+  FilterChips,
+  ReviewActions,
+  StatusPill,
+} from "@/components/ui/ReviewActions";
 import { useAdminList } from "@/hooks/useAdminList";
+import { Alert } from "@affilhomes/shared/ui/Alert";
 
 type Filter = "pending" | "approved" | "changes_requested" | "rejected";
 
+const QUICK_REASONS = {
+  approve: [
+    "Clear and accurate property walkthrough",
+    "Property details match the listing",
+    "Good video and audio quality",
+    "Shows the property's key features",
+    "Meets Affilhomes video guidelines",
+  ],
+  reject: [
+    "Video shows a different property",
+    "Misleading or inaccurate property information",
+    "Inappropriate or unsafe content",
+    "Contains personal or sensitive information",
+    "Unusable video or audio quality",
+  ],
+  more_info: [
+    "Please upload a clearer property walkthrough",
+    "Please correct the property details shown",
+    "Please remove personal or sensitive information",
+    "Please improve video or audio quality",
+  ],
+} satisfies Partial<Record<"approve" | "reject" | "more_info", string[]>>;
+
 export function VideosTab() {
   const [filter, setFilter] = useState<Filter>("pending");
+
   const { rows, error, reload } = useAdminList<AdminVideo>(
     () => fetchAdminVideos(filter),
     [filter],
   );
+
   const [preview, setPreview] = useState<Record<string, string>>({});
+  const [watching, setWatching] = useState<string | null>(null);
+  const [watchErrors, setWatchErrors] = useState<Record<string, string>>({});
   const [posting, setPosting] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [counts, setCounts] = useState<AdminVideoCounts | null>(null);
+
+  const reloadCounts = async () => {
+    try {
+      setCounts(await fetchAdminVideoCounts());
+    } catch {
+      // Keep existing counts if refresh fails.
+    }
+  };
+
+  useEffect(() => {
+    void reloadCounts();
+  }, []);
 
   const watch = async (v: AdminVideo) => {
+    setWatching(v.id);
+    setWatchErrors((p) => ({ ...p, [v.id]: "" }));
+
     try {
       const url = await documentLink(v.storagePath, "listing-videos");
       setPreview((p) => ({ ...p, [v.id]: url }));
     } catch {
-      window.alert("Couldn't open that video.");
+      setWatchErrors((p) => ({
+        ...p,
+        [v.id]: "Couldn't load this video. Please try again.",
+      }));
+    } finally {
+      setWatching(null);
     }
+  };
+
+  const hidePreview = (id: string) => {
+    setPreview((p) => {
+      const next = { ...p };
+      delete next[id];
+      return next;
+    });
   };
 
   const post = async (id: string) => {
     setPosting(id);
     setNotice(null);
-    const res = await postVideoToYouTube(id);
-    setNotice(res.message);
-    setPosting(null);
+
+    try {
+      const res = await postVideoToYouTube(id);
+      setNotice(res.message);
+    } catch {
+      setNotice("Couldn't reach YouTube. Try again.");
+    } finally {
+      setPosting(null);
+      reload();
+    }
+  };
+
+  const decide = async (
+    v: AdminVideo,
+    decision: "approve" | "reject" | "more_info",
+    reason: string,
+  ) => {
+    await reviewVideo(v.id, decision, reason);
+
+    if (decision === "approve") {
+      await post(v.id);
+    }
     reload();
   };
 
   return (
-    <section className="space-y-4">
-      <div className="rounded-2xl border border-border bg-card p-3 text-xs text-muted-foreground">
-        All videos go to the one Affilhomes YouTube channel, so check each one
-        carefully. Only videos for approved, live listings from verified owners
-        can be approved. Sold or withdrawn listings switch to unlisted
-        automatically, and rejected videos are deleted after 30 days unless
-        there is an open appeal.
+    <section className="space-y-5">
+      <div className="rounded-2xl border border-border bg-card p-4">
+        <p className="text-sm font-semibold text-foreground">
+          Video publishing guidelines
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          All videos are published to the Affilhomes YouTube channel. Only
+          videos belonging to approved, live listings from verified owners can
+          be approved. Sold or withdrawn listings are automatically switched to
+          unlisted. Rejected videos are deleted after 30 days unless an appeal
+          is open.
+        </p>
       </div>
+
       <FilterChips<Filter>
         value={filter}
         onChange={setFilter}
         options={[
-          { value: "pending", label: "Waiting for review" },
-          { value: "approved", label: "Approved" },
-          { value: "changes_requested", label: "Changes requested" },
-          { value: "rejected", label: "Rejected" },
+          {
+            value: "pending",
+            label: "Waiting for review",
+            count: counts?.pending,
+          },
+          {
+            value: "approved",
+            label: "Approved",
+            count: counts?.approved,
+          },
+          {
+            value: "changes_requested",
+            label: "Changes requested",
+            count: counts?.changes_requested,
+          },
+          {
+            value: "rejected",
+            label: "Rejected",
+            count: counts?.rejected,
+          },
         ]}
       />
-      {notice && <p className="text-sm text-foreground">{notice}</p>}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+
+      {notice && <Alert>{notice}</Alert>}
+      {error && <Alert>{error}</Alert>}
+
       {!rows ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Loading videos...
+        </p>
       ) : rows.length === 0 ? (
         <Empty />
       ) : (
@@ -76,82 +181,138 @@ export function VideosTab() {
           {rows.map((v) => (
             <li
               key={v.id}
-              className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm"
+              className="overflow-hidden rounded-2xl border border-border bg-card"
             >
-              <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-foreground">
-                    {v.propertyTitle}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {v.ownerName} · owner{" "}
-                    {v.ownerVerified ? "verified" : "not verified"} · listing{" "}
-                    {v.propertyStatus}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {v.fileName ?? "video"}
-                    {v.sizeBytes
-                      ? ` · ${(v.sizeBytes / 1024 / 1024).toFixed(1)} MB`
-                      : ""}
-                  </p>
-                  {v.reviewNote && (
-                    <p className="text-xs text-muted-foreground">
-                      Note: {v.reviewNote}
+              <div className="space-y-3 p-4">
+                <div className="flex flex-wrap items-start gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="truncate font-semibold text-foreground">
+                      {v.propertyTitle}
                     </p>
+
+                    <p className="text-xs text-muted-foreground">
+                      {v.ownerName} ·{" "}
+                      {v.ownerVerified ? "Verified owner" : "Unverified owner"}
+                    </p>
+
+                    <p className="text-xs text-muted-foreground">
+                      Listing: {v.propertyStatus}
+                    </p>
+
+                    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                      <span
+                        className="min-w-0 truncate"
+                        title={v.fileName ?? "video"}
+                      >
+                        {v.fileName ?? "video"}
+                      </span>
+
+                      {v.sizeBytes != null && v.sizeBytes > 0 && (
+                        <span className="shrink-0">
+                          {(v.sizeBytes / 1024 / 1024).toFixed(1)} MB
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <StatusPill>{v.status.replace("_", " ")}</StatusPill>
+                </div>
+
+                {v.reviewNote && (
+                  <div className="rounded-xl bg-muted/50 px-3 py-2">
+                    <p className="text-xs font-medium text-foreground">
+                      Review note
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {v.reviewNote}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3">
+                  {!v.storageDeletedAt && !preview[v.id] && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      isLoading={watching === v.id}
+                      onClick={() => watch(v)}
+                    >
+                      Watch video
+                    </Button>
                   )}
+
+                  {preview[v.id] && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => hidePreview(v.id)}
+                    >
+                      Hide preview
+                    </Button>
+                  )}
+
                   {v.youtubeVideoId && (
                     <a
                       href={`https://www.youtube.com/watch?v=${v.youtubeVideoId}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-xs text-primary hover:underline"
+                      className="text-xs font-medium text-primary hover:underline"
                     >
-                      On YouTube ({v.youtubePrivacy})
+                      View on YouTube ({v.youtubePrivacy})
                     </a>
                   )}
-                  {v.youtubeError && (
-                    <p className="text-xs text-destructive">
-                      YouTube: {v.youtubeError}
-                    </p>
-                  )}
-                  {v.storageDeletedAt && (
-                    <p className="text-xs text-muted-foreground">
-                      File deleted
-                    </p>
+
+                  {v.status === "approved" && !v.youtubeVideoId && (
+                    <Button
+                      size="sm"
+                      isLoading={posting === v.id}
+                      onClick={() => post(v.id)}
+                    >
+                      Post to YouTube
+                    </Button>
                   )}
                 </div>
-                <StatusPill>{v.status.replace("_", " ")}</StatusPill>
-                {!v.storageDeletedAt && !preview[v.id] && (
-                  <Button size="sm" variant="outline" onClick={() => watch(v)}>
-                    Watch
-                  </Button>
+
+                {watchErrors[v.id] && (
+                  <p className="text-xs text-destructive">
+                    {watchErrors[v.id]}
+                  </p>
                 )}
-                {v.status === "approved" && !v.youtubeVideoId && (
-                  <Button
-                    size="sm"
-                    isLoading={posting === v.id}
-                    onClick={() => post(v.id)}
-                  >
-                    Post to YouTube
-                  </Button>
+
+                {v.youtubeError && (
+                  <p className="text-xs text-destructive">
+                    YouTube: {v.youtubeError}
+                  </p>
+                )}
+
+                {v.storageDeletedAt && (
+                  <p className="text-xs text-muted-foreground">
+                    Original video file deleted
+                  </p>
+                )}
+
+                {preview[v.id] && (
+                  <video
+                    src={preview[v.id]}
+                    controls
+                    playsInline
+                    className="aspect-video w-full rounded-xl bg-muted object-contain"
+                  />
                 )}
               </div>
-              {preview[v.id] && (
-                <video
-                  src={preview[v.id]}
-                  controls
-                  className="w-full rounded-xl bg-muted"
-                />
-              )}
+
               {v.status === "pending" && (
-                <ReviewActions
-                  labels={{ more_info: "Request changes" }}
-                  onDecide={async (d, reason) => {
-                    await reviewVideo(v.id, d, reason);
-                    if (d === "approve") await post(v.id);
-                    else reload();
-                  }}
-                />
+                <div className="border-t border-border bg-muted/20 p-4">
+                  <p className="mb-3 text-xs font-semibold text-foreground">
+                    Review decision
+                  </p>
+
+                  <ReviewActions
+                    labels={{ more_info: "Request changes" }}
+                    quickReasons={QUICK_REASONS}
+                    onDecide={(decision, reason) => decide(v, decision, reason)}
+                  />
+                </div>
               )}
             </li>
           ))}

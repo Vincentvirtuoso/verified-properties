@@ -444,10 +444,10 @@ export function useListPropertyForm() {
         if (!formData.bathrooms || isNaN(Number(formData.bathrooms)))
           newErrors.bathrooms = "Enter number of bathrooms";
         if (formData.discount && !(Number(formData.discount.value) > 0)) {
-          errors.discount = DISCOUNT_MESSAGES.needs_value;
+          newErrors.discount = DISCOUNT_MESSAGES.needs_value;
         } else {
           const err = validateDiscount(toListingDiscount(formData.discount));
-          if (err) errors.discount = DISCOUNT_MESSAGES[err];
+          if (err) newErrors.discount = DISCOUNT_MESSAGES[err];
         }
       }
 

@@ -466,6 +466,40 @@ export async function fetchAdminVideos(
   }));
 }
 
+
+export type AdminVideoCounts = {
+  pending: number;
+  approved: number;
+  changes_requested: number;
+  rejected: number;
+};
+
+export async function fetchAdminVideoCounts(
+  client?: SupabaseClient,
+): Promise<AdminVideoCounts> {
+  const data = await rpc<{ status: string; count: number | string }[]>(
+    "admin_video_counts",
+    {},
+    client,
+  );
+
+  const counts: AdminVideoCounts = {
+    pending: 0,
+    approved: 0,
+    changes_requested: 0,
+    rejected: 0,
+  };
+
+  for (const row of data ?? []) {
+    if (row.status in counts) {
+      counts[row.status as keyof AdminVideoCounts] = Number(row.count);
+    }
+  }
+
+  return counts;
+}
+
+
 export async function reviewVideo(
   id: string,
   decision: Decision,
