@@ -5,40 +5,49 @@ export const aboutContent: AboutContent = {
   title: "Building a More Trusted and Secure Real Estate Market in Africa.",
 
   introduction: [
-    "Affilhomes is a technology-driven real estate company focused on making property transactions safer, easier and more transparent across Nigeria and Africa.",
-    "Through Verified Properties, we connect property seekers, buyers, tenants, landlords, verified agents, property owners and developers in one platform.",
+    "Affilhomes is a technology-driven real estate company committed to making property transactions safer, easier and more transparent across Nigeria and Africa.",
+
+    "We are building a trusted digital real estate ecosystem that connects property seekers, buyers, tenants, landlords, verified real estate agents, property owners and developers through innovative technology and reliable transaction-support services.",
+
+    "Our marketplace enables users to discover properties, connect with real estate professionals and keep track of their property transactions. Through our transaction follow-up system, users can maintain records of their property-related conversations and activities, making it easier to monitor their dealings.",
+
+    "We also promote access to legal guidance and structured frameworks that help users better understand the processes involved in property transactions.",
+
+    "At Affilhomes, we believe that access to genuine property opportunities should not be complicated by misinformation, fraudulent listings, poor documentation or a lack of transparency.",
+
+    "Our goal is to use technology, customer service and legal frameworks to build confidence in the real estate industry.",
   ],
 
   mission:
-    "To make real estate transactions easier, safer and more transparent through technology, trusted connections and accessible information.",
+    "To make property transactions more accessible, transparent and secure through technology, customer-focused services and reliable legal guidance.",
 
   vision:
-    "To build a more trusted and secure real estate market across Africa.",
+    "To build Africa's most trusted real estate ecosystem, where everyone can confidently access, own, manage and invest in property.",
 
   whatWeDo: [
     {
       id: "property-marketplace",
       title: "Property Marketplace",
       description:
-        "A platform for discovering properties and connecting property seekers with landlords, agents, owners and developers.",
+        "We provide a digital platform where individuals can search for properties, explore available opportunities and connect with property owners, agents and real estate companies.",
     },
     {
       id: "transaction-follow-up",
       title: "Transaction Follow-Up",
       description:
-        "Tools and records that help users keep track of property transactions and their progress.",
+        "Our system helps users keep track of their property transactions by maintaining transaction records, conversations and relevant activities.",
     },
     {
       id: "legal-guidance",
       title: "Legal Guidance and Support",
       description:
-        "Access to relevant legal guidance and support throughout property-related processes.",
+        "We promote access to legal guidance and structured frameworks that help users understand property documentation, agreements and other important aspects of real estate transactions.",
     },
     {
       id: "professional-connections",
       title: "Real Estate Professional Connections",
       description:
-        "Connecting users with real estate professionals and other relevant participants in the property market.",
+        "We connect property seekers with real estate agents, property owners, developers and other industry professionals.",
     },
   ],
 
@@ -47,19 +56,19 @@ export const aboutContent: AboutContent = {
       id: "trust",
       title: "Trust",
       description:
-        "Building confidence through reliable information and trusted relationships.",
+        "Promoting transparency and accountability in property transactions.",
     },
     {
       id: "security",
       title: "Security",
       description:
-        "Prioritising safer interactions and property transactions.",
+        "Encouraging safer property dealings through structured processes.",
     },
     {
       id: "transparency",
       title: "Transparency",
       description:
-        "Making property information and transaction processes clearer.",
+        "Making property information and transaction processes easier to understand.",
     },
     {
       id: "innovation",
@@ -71,7 +80,7 @@ export const aboutContent: AboutContent = {
       id: "customer-commitment",
       title: "Customer Commitment",
       description:
-        "Putting users' needs at the centre of the platform.",
+        "Putting users' needs, satisfaction and confidence first.",
     },
   ],
 
