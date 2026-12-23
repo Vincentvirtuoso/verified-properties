@@ -54,14 +54,6 @@ const Footer = () => {
               </li>
               <li>
                 <Link
-                  href="/contact"
-                  className="hover:text-primary transition-colors"
-                >
-                  Contact
-                </Link>
-              </li>
-              <li>
-                <Link
                   href="/support"
                   className="hover:text-primary transition-colors"
                 >
