@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuBot } from "react-icons/lu";
 
 import { createClient } from "@affilhomes/shared/supabase/client";
@@ -16,12 +16,6 @@ type AssistantConfig = {
   assistant_name: string;
   greeting: string;
   auto_call: boolean;
-};
-
-const DEFAULTS: AssistantConfig = {
-  assistant_name: "Ada",
-  greeting: "",
-  auto_call: false,
 };
 
 const NAME_MAX = 40;
@@ -100,38 +94,65 @@ export function AICallingSettings({
   canEdit: boolean;
   canActivate: boolean;
 }) {
-  const [saved, setSaved] = useState<AssistantConfig>(DEFAULTS);
+  const [saved, setSaved] = useState<AssistantConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{
     type: "ok" | "error";
     text: string;
   } | null>(null);
+  const baselineKey = useRef<string | null>(null);
 
   const { config, setConfig, loading } = useAssistantConfig(ownerType, ownerId);
 
- if (loading || !config) return <AssistantSettingsSkeleton />;
+  // Capture the loaded config as the baseline once per owner. Subsequent
+  // edits to `config` won't reset `saved`, so `dirty` stays accurate.
+  useEffect(() => {
+    if (loading || !config) return;
+    const key = `${ownerType}:${ownerId}`;
+    if (baselineKey.current === key) return;
+    baselineKey.current = key;
+    setSaved(config);
+  }, [loading, config, ownerType, ownerId]);
 
-  const dirty = JSON.stringify(config) !== JSON.stringify(saved);
+  // Reset baseline on owner change so stale "unsaved" state doesn't bleed
+  // across different owners.
+  useEffect(() => {
+    baselineKey.current = null;
+    setSaved(null);
+  }, [ownerType, ownerId]);
+
+  if (loading || !config) return <AssistantSettingsSkeleton />;
+
+  // If the baseline hasn't been committed yet (one-render lag after load),
+  // treat the loaded config as the baseline so we don't flash "Unsaved".
+  const effectiveSaved = saved ?? config;
+  const dirty = JSON.stringify(config) !== JSON.stringify(effectiveSaved);
   const nameValid = config.assistant_name.trim().length > 0;
 
   const save = async () => {
-    if (!canEdit || !dirty || !nameValid||!config) return;
+    if (!canEdit || !dirty || !nameValid || saving) return;
     setSaving(true);
     setStatus(null);
+
+    // Persisted values: trim before sending so the DB and local state match.
+    const next: AssistantConfig = {
+      assistant_name: config.assistant_name.trim(),
+      greeting: config.greeting.trim(),
+      auto_call: canActivate ? config.auto_call : false,
+    };
 
     const payload = {
       owner_type: ownerType,
       owner_id: ownerId,
       company_id: ownerType === "company" ? ownerId : null,
-      assistant_name: config.assistant_name.trim(),
-      greeting: config.greeting.trim(),
-      auto_call: canActivate ? config.auto_call : false,
+      ...next,
       updated_at: new Date().toISOString(),
     };
 
     const { error } = await createClient()
       .from("ai_assistant_configs")
       .upsert(payload, { onConflict: "owner_type,owner_id" });
+
     setSaving(false);
 
     if (error) {
@@ -139,12 +160,11 @@ export function AICallingSettings({
       return;
     }
 
-    setSaved({ ...config, auto_call: payload.auto_call });
-    setConfig((c) => ({ ...c, auto_call: payload.auto_call }));
+    // Write the same trimmed object to both states so they never drift.
+    setSaved(next);
+    setConfig(next);
     setStatus({ type: "ok", text: "Saved." });
   };
-
-  if (loading) return <AssistantSettingsSkeleton />;
 
   return (
     <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
