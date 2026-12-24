@@ -55,7 +55,8 @@ import {
   updateCompanyMember,
   type CompanyInvitation,
 } from "@affilhomes/shared/supabase";
-import { Alert } from "@affilhomes/shared/ui/Alert";
+import { LuSparkles } from "react-icons/lu";
+import { createClient } from "@affilhomes/shared/supabase/client";
 import {
   Dropdown,
   DropdownTrigger,
@@ -108,6 +109,11 @@ export default function CompanyTeamPage() {
     },
     [user, company?.ownerId, isOwner, isAdmin],
   );
+  const canManageAssistantAccess = (member: CompanyMember) =>
+    (isOwner || isAdmin) &&
+    member.role === "member" &&
+    member.userId !== user?._id &&
+    member.userId !== company?.ownerId;
 
   const [invitations, setInvitations] = useState<CompanyInvitation[]>([]);
   const [invitationsLoading, setInvitationsLoading] = useState(false);
@@ -238,6 +244,49 @@ export default function CompanyTeamPage() {
     } finally {
       setBusyAction(null);
     }
+  };
+
+  const handleAiCallingAccess = async (member: CompanyMember) => {
+    if (!teamId) return;
+    const granted = !member.permissions.includes("manage_ai_calling");
+
+    const ok = await confirm({
+      title: granted
+        ? "Allow editing the assistant?"
+        : "Stop assistant editing?",
+      message: granted
+        ? "They can change the assistant's name, role and opening line. They can't turn on auto-calls, because that needs billing access."
+        : "They will no longer be able to edit the assistant.",
+      confirmLabel: granted ? "Allow" : "Remove access",
+      cancelLabel: "Cancel",
+      ...(granted ? {} : { variant: "danger" as const }),
+    });
+    if (!ok) return;
+
+    setActionError(null);
+    setNotice(null);
+    setBusyAction(`ai:${member.userId}`);
+
+    const { error } = await createClient().rpc(
+      "set_company_member_ai_calling",
+      {
+        p_company_id: teamId,
+        p_user_id: member.userId,
+        p_granted: granted,
+      },
+    );
+
+    if (error) {
+      setActionError(
+        getErrorMessage(error, "Couldn't update assistant access."),
+      );
+    } else {
+      await refreshUser();
+      setNotice(
+        granted ? "Assistant editing allowed." : "Assistant editing removed.",
+      );
+    }
+    setBusyAction(null);
   };
 
   const handleSaveMember = async (
@@ -576,6 +625,31 @@ export default function CompanyTeamPage() {
                                     }}
                                   >
                                     Edit member
+                                  </DropdownItem>
+                                </>
+                              )}
+
+                              {canManageAssistantAccess(member) && (
+                                <>
+                                  <DropdownSeparator />
+                                  <DropdownItem
+                                    icon={<LuSparkles className="h-4 w-4" />}
+                                    disabled={
+                                      !!busyAction &&
+                                      busyAction !== `ai:${member.userId}`
+                                    }
+                                    loading={
+                                      busyAction === `ai:${member.userId}`
+                                    }
+                                    onClick={() =>
+                                      void handleAiCallingAccess(member)
+                                    }
+                                  >
+                                    {member.permissions.includes(
+                                      "manage_ai_calling",
+                                    )
+                                      ? "Revoke assistant editing"
+                                      : "Allow assistant editing"}
                                   </DropdownItem>
                                 </>
                               )}

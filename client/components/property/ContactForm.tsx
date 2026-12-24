@@ -42,30 +42,22 @@ const enquirySchema = z.object({
     .max(2000, "Message is too long"),
 });
 
-type ContactState =
-  | "own-listing"
-  | "unverified-email"
-  | "needs-phone"
-  | "call-ready";
+type ContactState = "own-listing" | "unverified-email" | "call-ready";
 
 function getContactState(args: {
   isOwnListing: boolean;
   emailVerified: boolean;
-  phoneVerifiedAsEntered: boolean;
 }): ContactState {
   if (args.isOwnListing) return "own-listing";
   if (!args.emailVerified) return "unverified-email";
-  if (!args.phoneVerifiedAsEntered) return "needs-phone";
   return "call-ready";
 }
 
 const PRE_SEND_SUBTITLE: Record<ContactState, string> = {
   "own-listing": "This is your listing, so you can't enquire about it.",
   "unverified-email": "Verify your email to send an enquiry.",
-  "needs-phone":
-    "Send your message now. Verify your phone to also get a call from our virtual assistant.",
   "call-ready":
-    "After you send, our virtual assistant will call the number you entered to answer questions about this property.",
+    "Send your message. You may also get a call from our virtual assistant about this property.",
 };
 
 const SENT_CALLED =
@@ -73,9 +65,6 @@ const SENT_CALLED =
 
 const SENT_NOT_CALLED =
   "The agent has your message and will reply in your enquiries.";
-
-const SENT_VERIFY_PHONE =
-  "Verify your phone to get a call from our virtual assistant next time.";
 
 export default function ContactForm({
   propertyId,
@@ -89,7 +78,6 @@ export default function ContactForm({
 
   const [sent, setSent] = useState(false);
   const [sentWithCall, setSentWithCall] = useState(false);
-  const [sentNeedsPhone, setSentNeedsPhone] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enquiryId, setEnquiryId] = useState<string | null>(null);
@@ -146,11 +134,6 @@ export default function ContactForm({
   };
 
   const emailVerified = !!user?.isEmailVerified;
-  const normalizedEntered = normalizeNigerianPhone(values.phone);
-  const phoneVerifiedAsEntered =
-    !!user?.isPhoneVerified &&
-    normalizedEntered !== null &&
-    normalizedEntered === normalizeNigerianPhone(user.phone);
 
   const isOwnListing =
     !!user &&
@@ -160,7 +143,6 @@ export default function ContactForm({
   const contactState = getContactState({
     isOwnListing,
     emailVerified,
-    phoneVerifiedAsEntered,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -183,6 +165,11 @@ export default function ContactForm({
       return;
     }
 
+    if (!normalizeNigerianPhone(parsed.data.phone)) {
+      setError("Enter a valid Nigerian phone number, like +234 800 000 0000.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const { id, callQueued } = await createEnquiry({
@@ -191,7 +178,6 @@ export default function ContactForm({
       });
       setEnquiryId(id);
       setSentWithCall(callQueued);
-      setSentNeedsPhone(!phoneVerifiedAsEntered);
       setSent(true);
     } catch {
       setError("We couldn't send your enquiry. Please try again.");
@@ -237,27 +223,14 @@ export default function ContactForm({
             </p>
             <p className="text-muted">
               {sentWithCall ? SENT_CALLED : SENT_NOT_CALLED}
-              {!sentWithCall && sentNeedsPhone && (
-                <>
-                  {" "}
-                  {SENT_VERIFY_PHONE}
-                </>
-              )}
             </p>
 
             {sentWithCall && enquiryId && <AiCallCard enquiryId={enquiryId} />}
 
-            {!sentWithCall && sentNeedsPhone && (
-              <Link
-                href="/verification"
-                className="inline-block font-semibold text-primary hover:underline"
-              >
-                Verify my phone
-              </Link>
-            )}
-
             <Link
-              href={enquiryId ? `/enquiries?enquiry=${enquiryId}` : "/enquiries"}
+              href={
+                enquiryId ? `/enquiries?enquiry=${enquiryId}` : "/enquiries"
+              }
               className="inline-block font-semibold text-primary hover:underline"
             >
               View my enquiries
@@ -327,18 +300,6 @@ export default function ContactForm({
                 placeholder="+234 800 000 0000"
                 className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground transition-all placeholder:text-muted focus:border-transparent focus:outline-none focus:ring-2 focus:ring-ring"
               />
-              {contactState === "needs-phone" && (
-                <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                  <Link
-                    href="/verification"
-                    className="font-semibold text-primary hover:underline"
-                  >
-                    Verify this number
-                  </Link>{" "}
-                  to get a call from our virtual assistant about this property.
-                  Calls go to Nigerian numbers only.
-                </p>
-              )}
             </div>
 
             <div>

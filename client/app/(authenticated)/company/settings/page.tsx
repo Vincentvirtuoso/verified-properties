@@ -17,6 +17,7 @@ import { DeleteCompanyCard } from "@/components/company/DeleteCompanyCard";
 import { useAiPlan } from "@/hooks/useAiPlan";
 import { DOCUMENT_MAX_MB } from "@/lib/ai-plans";
 import { AIPlanCTA } from "@/components/common/AIPlanCTA";
+import { useCompanyAccess } from "@/hooks/useCompany";
 
 const TABS = [
   { id: "general", label: "General" },
@@ -109,9 +110,14 @@ function SettingsContent() {
 
   const ownId =
     typeof user?.companyId === "string" ? user.companyId : user?.companyId?._id;
-  const company = companies.find((c) => c._id === ownId) ?? companies[0];
+  // const company = companies.find((c) => c._id === ownId) ?? companies[0];
 
-  const { ready, live, canTrainDocuments } = useAiPlan("company", company?._id);
+  const { ready, live, canTrainDocuments, tier, error } = useAiPlan(
+    "company",
+    ownId,
+  );
+  const { company, isOwner, can } = useCompanyAccess(ownId);
+
   const requested = searchParams.get("tab");
   const requestedTab: TabId = TABS.some((t) => t.id === requested)
     ? (requested as TabId)
@@ -130,7 +136,7 @@ function SettingsContent() {
   const activeTab = requestedTab;
 
   const membership = company.team.find((m) => m.userId === user._id);
-  const isOwner = company.ownerId === user._id;
+  // const isOwner = company.ownerId === user._id;
   const canManageBilling =
     isOwner ||
     (membership?.role === "admin" &&
@@ -146,6 +152,14 @@ function SettingsContent() {
   const selectTab = (id: TabId) => {
     router.replace(`?tab=${id}`, { scroll: false });
   };
+
+  if (!ready) return <SettingsSkeleton />;
+  if (error)
+    return (
+      <p className="text-sm text-destructive">
+        Couldn't load your plan. Refresh to try again.
+      </p>
+    );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -228,8 +242,11 @@ function SettingsContent() {
               <AICallingSettings
                 ownerType="company"
                 ownerId={company._id}
-                canEdit={canEdit}
+                ownerName={company.name}
+                canEdit={can("manage_ai_calling")}
                 canActivate={isVerified && isPro}
+                isOwner={isOwner}
+                tier={tier!}
               />
             )}
 

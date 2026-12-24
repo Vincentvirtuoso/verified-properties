@@ -163,7 +163,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       base,
       variantStyles[variant],
       sizeStyles[size],
-      !disableFocus && focusStyles[variant],
+      disableFocus === false && focusStyles[variant],
       fullWidth && "w-full",
       className,
     );

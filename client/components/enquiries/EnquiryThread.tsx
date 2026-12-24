@@ -168,6 +168,7 @@ export function EnquiryThread({
   const [callRow, setCallRow] = useState<EnquiryCallRow | null>(null);
 
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
+  const lastCountRef = useRef(0);
 
   const isClosed =
     enquiry.status === "cancelled" || enquiry.status === "deal_closed";
@@ -201,7 +202,14 @@ export function EnquiryThread({
         const rows = await loadThread();
         if (cancelled || version !== loadVersion) return;
         setEvents(rows);
+
+        if (userId && rows.length > lastCountRef.current) {
+          void markEnquiryRead(enquiry.id).catch(() => {});
+        }
+        lastCountRef.current = rows.length;
+
         setError(null);
+        void loadCall();
         if (userId) void markEnquiryRead(enquiry.id).catch(() => {});
       } catch {
         if (!cancelled && version === loadVersion)
@@ -252,7 +260,7 @@ export function EnquiryThread({
       window.clearInterval(timer);
       if (channel) supabase.removeChannel(channel);
     };
-  }, [loadThread, isTeammate, enquiry.companyId, enquiry.id, userId]);
+  }, [loadThread,loadCall, isTeammate, enquiry.companyId, enquiry.id, userId]);
 
   useEffect(() => {
     void loadCall();
@@ -362,7 +370,9 @@ export function EnquiryThread({
           <ThreadMenu
             hasCallSummary={!!callRow}
             onGetConsultant={
-              isAgentSide ? undefined : () => setConsultantOpen(true)
+              !isAgentSide && !isTeammate && !readOnly && !isClosed
+                ? () => setConsultantOpen(true)
+                : undefined
             }
             propertyTitle={enquiry.propertyTitle}
             onReportChat={onReportChat}

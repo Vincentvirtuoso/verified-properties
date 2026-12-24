@@ -30,6 +30,9 @@ import {
 } from "@/lib/ai-tiers";
 import { Callout } from "@affilhomes/shared/ui/Callout";
 import { useConfirm } from "@/contexts/ConfirmDialog";
+import { DEFAULT_ROLE, useAssistantConfig } from "@/hooks/useAssistantConfig";
+import { useCompany } from "@/hooks/useCompany";
+import { useCompanyAccess } from "@/hooks/useCompany";
 
 function estimateUpgradeNaira(
   currentNaira: number,
@@ -201,10 +204,10 @@ async function functionError(error: unknown) {
 export function AIPlansPage({
   ownerType,
   ownerId,
-  canManage,
+  canManage: canManageProp,
   verified,
   listings = [],
-  agent = PLACEHOLDER_AGENT,
+  // agent = PLACEHOLDER_AGENT,
 }: AIPlansPageProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -221,17 +224,29 @@ export function AIPlansPage({
   const [selectedListingId, setSelectedListingId] = useState<string | null>(
     listings[0]?.id ?? null,
   );
+  const [configErrorDismissed, setConfigErrorDismissed] = useState(false);
   const [activeSimulationIndex, setActiveSimulationIndex] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
 
   const { confirm } = useConfirm();
+  const {
+    config,
+    loading: configLoading,
+    error: configError,
+  } = useAssistantConfig(ownerType, ownerId);
+  const { company, can } = useCompanyAccess(
+    ownerType === "company" ? ownerId : undefined,
+  );
+
+  const canManage =
+    ownerType === "company" ? can("manage_billing") : canManageProp;
 
   useEffect(() => {
     setActiveSimulationIndex(0);
   }, [selectedListingId]);
 
   const verifying = searchParams.get("verify") === "1";
-  // Paystack adds "reference" (and "trxref") to the callback URL.
+
   const reference = searchParams.get("reference") ?? searchParams.get("trxref");
   const live = isLive(sub);
   const currentTier = (sub?.tier as Tier | undefined) ?? null;
@@ -246,6 +261,18 @@ export function AIPlansPage({
   const selectedListing = useMemo(
     () => listings.find((l) => l.id === selectedListingId) ?? null,
     [listings, selectedListingId],
+  );
+
+  const agent = useMemo<AgentPreview>(
+    () =>
+      config
+        ? {
+            name: config.assistant_name,
+            role: config.role ?? DEFAULT_ROLE,
+            companyName: ownerType === "company" && company ? company.name : "",
+          }
+        : PLACEHOLDER_AGENT,
+    [config, company, ownerType],
   );
 
   const simulation = useMemo(
@@ -441,7 +468,7 @@ export function AIPlansPage({
     }
   };
 
-  if (loading) {
+  if (loading || configLoading) {
     return (
       <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6" aria-busy="true">
         <Skeleton className="h-6 w-40" />
@@ -491,6 +518,18 @@ export function AIPlansPage({
           Confirming your payment. This usually takes a few seconds.
         </Callout>
       )}
+
+      <Callout
+        open={!!configError && !configErrorDismissed}
+        onClose={() => setConfigErrorDismissed(true)}
+        variant="danger"
+        title="Couldn't load your assistant"
+        position="bottom-right"
+        aria-label="Assistant settings error"
+      >
+        {configError} Buyers will hear the default assistant name until this is
+        fixed.
+      </Callout>
 
       {notice && (
         <div role="status" className="text-sm font-medium text-success">

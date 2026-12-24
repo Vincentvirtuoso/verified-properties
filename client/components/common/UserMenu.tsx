@@ -1,4 +1,7 @@
 "use client";
+import { useCompanyAccess } from "@/hooks/useCompany";
+import { FiBarChart2 } from "react-icons/fi";
+import { LuMessagesSquare, LuSparkles, LuUsers } from "react-icons/lu";
 
 import { useState } from "react";
 import type { IconType } from "react-icons";
@@ -113,7 +116,6 @@ function getContextActions(
 }
 
 function getAddableRoles(user: PopulatedUser): Role[] {
-  // Company owners never add roles. Team membership changes no roles, so it doesn't block this.
   if (user.roles.includes(Role.Company)) return [];
 
   const canAddAgent =
@@ -127,6 +129,21 @@ function companyRoleLabel(company: Company, user: PopulatedUser): string {
   if (company._id === ownId) return "Owner";
   const membership = company.team.find((m) => m.userId === user._id);
   return membership?.role === "admin" ? "Admin" : "Member";
+}
+
+type CompanyRole = "owner" | "admin" | "member";
+
+const COMPANY_ROLE_LABEL: Record<CompanyRole, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  member: "Member",
+};
+
+function companyRoleFor(company: Company, userId: string): CompanyRole | null {
+  if (company.ownerId === userId) return "owner";
+  const member = company.team.find((m) => m.userId === userId);
+  if (!member) return null;
+  return member.role === "admin" ? "admin" : "member";
 }
 
 const ProfileMenu = ({
@@ -144,6 +161,59 @@ const ProfileMenu = ({
 
   const { pendingRegistration, companies } = useAuth();
   const { confirm } = useConfirm();
+
+  // Primary company and what the signed-in user can do in it.
+  const { company, isOwner, isAdmin: isCompanyAdmin, can } = useCompanyAccess();
+
+  const primaryRole: CompanyRole | null = company
+    ? isOwner
+      ? "owner"
+      : isCompanyAdmin
+        ? "admin"
+        : "member"
+    : null;
+  const isCompanyMemberOnly = primaryRole === "member";
+
+  const companyLinks = company
+    ? [
+        {
+          href: "/company/dashboard",
+          label: "Company Dashboard",
+          icon: LuLayoutDashboard,
+          show: true,
+        },
+        {
+          href: "/company/listings",
+          label: "Company listings",
+          icon: LuBuilding2,
+          show: isOwner || can("manage_listings"),
+        },
+        {
+          href: "/company/enquiries",
+          label: "Team enquiries",
+          icon: LuMessagesSquare,
+          show: isOwner || can("manage_enquiries"),
+        },
+        {
+          href: "/company/analytics",
+          label: "Analytics",
+          icon: FiBarChart2,
+          show: isOwner || can("view_analytics"),
+        },
+        {
+          href: "/company/team",
+          label: "Team",
+          icon: LuUsers,
+          show: true,
+        },
+        {
+          href: "/company/ai-plans",
+          label: "AI calling plans",
+          icon: LuSparkles,
+          show: true,
+        },
+      ].filter((link) => link.show)
+    : [];
 
   const navLinks = getNavLinks(user, isAdmin);
   const contextActions = getContextActions(
@@ -205,7 +275,8 @@ const ProfileMenu = ({
                 registration={pendingRegistration}
               />
             </div>
-            <AIPlanCTA variant="compact" />
+            {/* Company members can't buy plans; the owner and admins can. */}
+            {!isCompanyMemberOnly && <AIPlanCTA variant="compact" />}
           </div>
 
           <DropdownSeparator />
@@ -235,32 +306,71 @@ const ProfileMenu = ({
               </Link>
             ))}
 
-            {companies.length > 0 && (
+            {company && primaryRole && (
+              <>
+                <DropdownSeparator />
+                <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5">
+                  <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    {company.name}
+                  </p>
+                  <Badge variant="secondary" className="shrink-0 text-[10px]">
+                    {COMPANY_ROLE_LABEL[primaryRole]}
+                  </Badge>
+                </div>
+
+                {isCompanyMemberOnly && (
+                  <p className="px-2 pb-1 text-[11px] text-muted">
+                    Your access is set by the company owner and admins.
+                  </p>
+                )}
+
+                {companyLinks.map(({ href, label, icon: Icon }) => (
+                  <Link key={href} href={href}>
+                    <DropdownItem
+                      className="flex items-center gap-2.5 px-2 py-2 rounded-md"
+                      icon={<Icon className="w-4 h-4 text-primary/80" />}
+                    >
+                      <span className="text-xs">{label}</span>
+                    </DropdownItem>
+                  </Link>
+                ))}
+              </>
+            )}
+
+            {/* Only worth listing separately when the user has several companies. */}
+            {companies.length > 1 && (
               <>
                 <DropdownSeparator />
                 <p className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
                   My companies
                 </p>
-                {companies.map((company) => (
-                  <Link
-                    key={company._id}
-                    href={`/company/dashboard?company=${company._id}`}
-                  >
-                    <DropdownItem
-                      className="flex items-center gap-2.5 px-2 py-2 rounded-md"
-                      icon={<LuBuilding2 className="w-4 h-4 text-primary/80" />}
+                {companies.map((c) => {
+                  const role = companyRoleFor(c, user._id);
+                  return (
+                    <Link
+                      key={c._id}
+                      href={`/company/dashboard?company=${c._id}`}
                     >
-                      <div className="space-x-2">
-                        <span className="min-w-0 flex-1 truncate text-xs">
-                          {company.name}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-muted">
-                          {companyRoleLabel(company, user)}
-                        </span>
-                      </div>
-                    </DropdownItem>
-                  </Link>
-                ))}
+                      <DropdownItem
+                        className="flex items-center gap-2.5 px-2 py-2 rounded-md"
+                        icon={
+                          <LuBuilding2 className="w-4 h-4 text-primary/80" />
+                        }
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-xs">
+                            {c.name}
+                          </span>
+                          {role && (
+                            <span className="shrink-0 text-[10px] text-muted">
+                              {COMPANY_ROLE_LABEL[role]}
+                            </span>
+                          )}
+                        </div>
+                      </DropdownItem>
+                    </Link>
+                  );
+                })}
               </>
             )}
 

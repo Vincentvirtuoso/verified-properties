@@ -28,7 +28,8 @@ export type CompanyPermission =
   | "manage_members"
   | "view_analytics"
   | "manage_billing"
-  | "manage_enquiries";
+  | "manage_enquiries"
+  | "manage_ai_calling";
 
 export interface CompanyOnboardingDocs {
   cacCertificateUrl: string;

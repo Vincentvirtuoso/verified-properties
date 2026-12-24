@@ -2,20 +2,31 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@affilhomes/shared/supabase/client";
+
 import { canTrainDocuments, isLive, type AiRow } from "@/lib/ai-plans";
+import { Tier, TIER_ORDER } from "@/lib/ai-tiers";
+
+function toTier(value: unknown): Tier | null {
+  return typeof value === "string" && (TIER_ORDER as string[]).includes(value)
+    ? (value as Tier)
+    : null;
+}
 
 export function useAiPlan(ownerType: "company" | "agent", ownerId?: string) {
   const [row, setRow] = useState<AiRow | null>(null);
   const [ready, setReady] = useState(!ownerId);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     if (!ownerId) {
       setRow(null);
+      setError(false);
       setReady(true);
       return;
     }
     let cancelled = false;
     setReady(false);
+    setError(false);
 
     createClient()
       .from("ai_subscriptions")
@@ -25,9 +36,14 @@ export function useAiPlan(ownerType: "company" | "agent", ownerId?: string) {
       .eq("owner_type", ownerType)
       .eq("owner_id", ownerId)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (cancelled) return;
-        setRow((data as AiRow) ?? null);
+        if (error) {
+          setError(true);
+          setRow(null);
+        } else {
+          setRow((data as AiRow) ?? null);
+        }
         setReady(true);
       });
 
@@ -36,9 +52,13 @@ export function useAiPlan(ownerType: "company" | "agent", ownerId?: string) {
     };
   }, [ownerType, ownerId]);
 
+  const tier = toTier((row as { tier?: unknown } | null)?.tier);
+
   return {
     row,
+    tier,
     ready,
+    error,
     live: isLive(row),
     canTrainDocuments: canTrainDocuments(row),
   };

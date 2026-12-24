@@ -19,6 +19,7 @@ export type SelectProps = {
   error?: string;
   name?: string;
   showPlaceholder?: boolean;
+  disabled?: boolean;
 };
 const Select = ({
   label,
@@ -30,6 +31,7 @@ const Select = ({
   error,
   onChange,
   showPlaceholder = true,
+  disabled,
   ...props
 }: SelectProps) => {
   const selectId = id
@@ -52,9 +54,10 @@ const Select = ({
           aria-label={label}
           value={value ?? ""}
           className={cn(
-            "bg-background border border-border rounded-xl px-5 py-2.5 text-sm w-full appearance-none pr-10 cursor-pointer text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent hover:border-border/80 transition-colors",
+            "bg-background border border-border rounded-xl px-5 py-2.5 text-sm w-full appearance-none pr-10 cursor-pointer text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent hover:border-border/80 disabled:cursor-not-allowed disabled:opacity-90 transition-colors",
             className,
           )}
+          disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
           required={required}
           {...props}

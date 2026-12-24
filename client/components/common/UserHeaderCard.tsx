@@ -216,7 +216,7 @@ export default function UserHeaderCard({
                     <FiSettings aria-hidden="true" className="h-4 w-4" />
                   }
                 >
-                  Profile Settings
+                  Dashboard Settings
                 </Button>
               ) : (
                 <Button

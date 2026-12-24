@@ -14,11 +14,10 @@ import { FaqEditor } from "@/components/company/FaqEditor";
 import { DocumentsPanel } from "@/components/company/DocumentsPanel";
 import { AgentDetailsForm } from "@/components/agent/AgentDetailsForm";
 import { Button } from "@affilhomes/shared/ui";
-// import { AgentVerificationPanel } from "@/components/agent/AgentVerificationPanel";
 
 const TABS = [
   { id: "profile", label: "Profile" },
-  { id: "ai-calling", label: "Phone numbers" },
+  { id: "ai-calling", label: "AI Calling & Phone numbers" },
   { id: "training", label: "Training" },
 ] as const;
 
@@ -51,7 +50,10 @@ function AgentSettingsContent() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { ready, live, canTrainDocuments } = useAiPlan("agent", user?._id);
+  const { ready, live, canTrainDocuments, tier } = useAiPlan(
+    "agent",
+    user?._id,
+  );
 
   const requested = searchParams.get("tab");
   const activeTab: TabId = TABS.some((t) => t.id === requested)
@@ -148,7 +150,10 @@ function AgentSettingsContent() {
               <AICallingSettings
                 ownerType="agent"
                 ownerId={user._id}
+                ownerName={user.name}
+                tier={tier!}
                 canEdit
+                isOwner
                 canActivate={verified && live}
               />
             )}

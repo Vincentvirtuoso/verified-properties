@@ -20,6 +20,7 @@ export const PERMISSION_LABELS: Record<CompanyPermission, string> = {
   view_analytics: "View analytics",
   manage_billing: "Manage billing",
   manage_enquiries: "Manage enquiries",
+  manage_ai_calling: "Assistant editing",
 };
 
 export interface CompanyInvitation {

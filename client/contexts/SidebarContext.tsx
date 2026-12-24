@@ -19,7 +19,7 @@ export const SidebarProvider = ({
   children: React.ReactNode;
 }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
 
   const toggleOpen = () => setIsSidebarOpen((prev) => !prev);
   const toggleIsCollapsed = () => setIsSidebarCollapsed((prev) => !prev);
