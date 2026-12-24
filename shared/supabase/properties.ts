@@ -64,6 +64,7 @@ export function mapPropertyRow(
       reviewStatus: d.review_status ?? undefined,
       reviewNote: d.review_note ?? undefined,
     })),
+    boostEndsAt: row.boost_ends_at ?? null,
     totalInquiries: row.total_inquiries,
     totalClosedDeals: row.total_closed_deals,
     createdAt: row.created_at,

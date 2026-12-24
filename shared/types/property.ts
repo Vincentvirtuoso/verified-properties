@@ -96,6 +96,8 @@ export type Property<Populated extends boolean = false> = {
   bathrooms: number;
   area: number;
 
+  boostEndsAt?: string | null;
+
   image?: string;
   gallery?: PropertyImage[];
   videoLinks?: string[];

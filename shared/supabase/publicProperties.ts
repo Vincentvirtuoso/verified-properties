@@ -131,23 +131,43 @@ async function hydrate(
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 /** All active listings, newest first. */
+/**
+ * Active listings, newest first, with boosted listings given a head start.
+ * boostBonusDays: how many days newer a boosted listing ranks. 0 turns boosts off.
+ */
 export async function fetchActiveProperties(
-  options: { tier?: "featured" | "standard"; limit?: number } = {},
+  options: {
+    tier?: "featured" | "standard";
+    limit?: number;
+    offset?: number;
+    boostBonusDays?: number;
+  } = {},
   client?: SupabaseClient,
 ): Promise<PopulatedProperty[]> {
   const supabase = client ?? createClient();
-  let query = supabase
-    .from("properties")
-    .select(PUBLIC_PROPERTY_SELECT)
-    .eq("status", "active")
-    .order("created_at", { ascending: false });
+  const limit = options.limit ?? 50;
 
-  if (options.tier) query = query.eq("tier", options.tier);
-  if (options.limit) query = query.limit(options.limit);
-
-  const { data, error } = await query;
+  const { data: idRows, error } = await supabase.rpc("public_listing_ids", {
+    _boost_bonus_days: options.boostBonusDays ?? 14,
+    _tier: options.tier ?? null,
+    _limit: limit,
+    _offset: options.offset ?? 0,
+  });
   if (error) throw error;
-  return hydrate(supabase, data ?? []);
+
+  const ids: string[] = (idRows ?? []).map((r: { id: string }) => r.id);
+  if (ids.length === 0) return [];
+
+  const rows = await fetchActivePropertiesByIds(ids, supabase);
+
+  const position = new Map<string, number>(
+    ids.map((id: string, i: number) => [id, i]),
+  );
+  return rows.sort(
+    (a, b) =>
+      (position.get(a._id) ?? Number.MAX_SAFE_INTEGER) -
+      (position.get(b._id) ?? Number.MAX_SAFE_INTEGER),
+  );
 }
 
 /** Featured listings for the homepage, in admin-set order, skipping expired ones. */

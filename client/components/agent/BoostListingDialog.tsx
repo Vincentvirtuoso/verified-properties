@@ -143,6 +143,13 @@ function BoostForm({
         </p>
       )}
 
+      <p className="text-xs leading-relaxed text-muted">
+        A boost moves your listing up the results for {months}{" "}
+        {months === 1 ? "month" : "months"}. It doesn't guarantee the first
+        position, since newer listings and other boosts can still appear above
+        it. Boosts are non-refundable once the listing is live.
+      </p>
+
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
         <Button variant="outline" onClick={onClose} disabled={submitting}>
           Cancel

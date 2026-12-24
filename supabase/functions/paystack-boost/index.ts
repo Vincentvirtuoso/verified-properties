@@ -81,6 +81,13 @@ async function handle(req: Request): Promise<Response> {
       property_id: property.id,
       months,
       paid_by: user.id,
+      custom_fields: [
+        {
+          display_name: "Item",
+          variable_name: "item",
+          value: `Listing boost, ${months} month${months === 1 ? "" : "s"}`,
+        },
+      ],
     },
   });
   if (!body.status) {
