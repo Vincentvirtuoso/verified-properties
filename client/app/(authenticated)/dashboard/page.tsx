@@ -1,7 +1,14 @@
 "use client";
 
 import type { IconType } from "react-icons";
-import { Fragment, ReactNode, Suspense, useEffect, useState } from "react";
+import {
+  Fragment,
+  ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
@@ -54,10 +61,6 @@ import { ProfileModal } from "@/components/profile/ProfileModal";
 import { useCompactOnScroll } from "@/hooks/useCompactOnScroll";
 import { useStickyBannerOffset } from "@/hooks/useStickyBannerOffset";
 
-/* -------------------------------------------------------------------------- */
-/*                                   Types                                    */
-/* -------------------------------------------------------------------------- */
-
 type QuickActionColor =
   | "primary"
   | "amber"
@@ -79,10 +82,6 @@ type AgentTab = { id: AgentTabId; label: string };
 
 type RoleKey = // |"realtor"
   "lawyer" | "surveyor" | "landlord";
-
-/* -------------------------------------------------------------------------- */
-/*                                 Constants                                  */
-/* -------------------------------------------------------------------------- */
 
 const LISTING_STATUS: Record<
   PropertyStatus,
@@ -126,15 +125,21 @@ const HOVER_CLASS: Record<QuickActionColor, string> = {
 
 const PAGE_WRAPPER = "mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8";
 
-/* -------------------------------------------------------------------------- */
-/*                                  Helpers                                   */
-/* -------------------------------------------------------------------------- */
-
 const isRoleKey = (value?: string | null): value is RoleKey =>
   !!value && value in ROLE_TAB_LABEL;
 
 const tabHref = (id: AgentTabId) =>
   id === "overview" ? "/dashboard" : `/dashboard?tab=${id}`;
+
+const isBoosted = (item: PopulatedProperty) =>
+  !!item.boostEndsAt && new Date(item.boostEndsAt).getTime() > Date.now();
+
+const formatBoostEnd = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-NG", {
+    timeZone: "Africa/Lagos",
+    day: "numeric",
+    month: "long",
+  });
 
 /** Agent tabs depend on sub-role: the role tab only appears for role-specific agents. */
 function getAgentTabs(subRole?: string | null): AgentTab[] {
@@ -187,6 +192,7 @@ function ListingStatusRow({ item }: { item: PopulatedProperty }) {
   const place = [item.location.city, item.location.state]
     .filter(Boolean)
     .join(", ");
+  const boosted = isBoosted(item);
 
   return (
     <Link
@@ -210,6 +216,12 @@ function ListingStatusRow({ item }: { item: PopulatedProperty }) {
           <LuMapPin className="shrink-0" />
           {place}
         </p>
+        {boosted && (
+          <p className="mt-1 flex items-center gap-1 text-xs font-medium text-primary">
+            <FiZap className="shrink-0" />
+            Boosted until {formatBoostEnd(item.boostEndsAt!)}
+          </p>
+        )}
       </div>
       <span
         className={cn(
@@ -342,10 +354,6 @@ function PropertyCardSkeleton() {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*                                   Viewer                                   */
-/* -------------------------------------------------------------------------- */
-
 function ViewerDashboard({ user }: { user: PopulatedUser }) {
   const { savedCount } = useSavedProperties();
   const recommended = properties.slice(0, 2);
@@ -385,10 +393,6 @@ function ViewerDashboard({ user }: { user: PopulatedUser }) {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*                                   Agent                                    */
-/* -------------------------------------------------------------------------- */
-
 function AgentOverview({ user }: { user: PopulatedUser }) {
   const agentProfile = user.agentProfile;
   const subRole = agentProfile?.subRole;
@@ -420,6 +424,8 @@ function AgentOverview({ user }: { user: PopulatedUser }) {
       cancelled = true;
     };
   }, [user]);
+
+  const boostedCount = agentListings.filter(isBoosted).length;
 
   const quickActions: QuickAction[] = [
     {
@@ -482,7 +488,7 @@ function AgentOverview({ user }: { user: PopulatedUser }) {
         <DashboardCard
           icon={<FiZap />}
           label="Boosted listings"
-          value={agentProfile?.activeBoostedListings ?? 0}
+          value={loading ? "–" : boostedCount}
           href={tabHref("listings")}
         />
         {subRole === "realtor" && (
@@ -670,10 +676,6 @@ function AgentWorkspace({
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*                                   Page                                     */
-/* -------------------------------------------------------------------------- */
 
 function DashboardSkeleton() {
   return (

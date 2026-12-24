@@ -28,6 +28,7 @@ import { BoostListingDialog } from "./BoostListingDialog";
 import { Skeleton } from "@affilhomes/shared/ui";
 import { FilterChips } from "@affilhomes/shared/ui/FilterChips";
 import { createClient } from "@affilhomes/shared/supabase/client";
+import { useRef } from "react";
 
 const PAGE_SIZE = 8;
 
@@ -60,6 +61,56 @@ export function MyListingsPanel() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [boosting, setBoosting] = useState<PopulatedProperty | null>(null);
+
+  const boostHandled = useRef(false);
+
+  useEffect(() => {
+    if (boostHandled.current) return;
+
+    const url = new URL(window.location.href);
+    const reference =
+      url.searchParams.get("reference") ?? url.searchParams.get("trxref");
+    if (url.searchParams.get("boost") !== "1" || !reference) return;
+    boostHandled.current = true;
+
+    for (const key of ["boost", "verify", "reference", "trxref"]) {
+      url.searchParams.delete(key);
+    }
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+
+    setNotice(
+      "Confirming your boost payment. Please stay on this page for a few seconds.",
+    );
+
+    const warnBeforeLeave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeLeave);
+
+    createClient()
+      .functions.invoke("paystack-verify-subscription", { body: { reference } })
+      .then(({ data, error }) => {
+        if (error) throw error;
+        if (data?.status === "active" || data?.status === "duplicate") {
+          setNotice("Your listing is boosted.");
+        } else {
+          setNotice(
+            "Your boost payment is still processing. It will appear here shortly.",
+          );
+        }
+      })
+      .catch(async (e) => {
+        setError(
+          errorText(e) ||
+            "We couldn't confirm your boost. Contact support if you were charged.",
+        );
+      })
+      .finally(() => {
+        window.removeEventListener("beforeunload", warnBeforeLeave);
+        setTick((t) => t + 1);
+      });
+  }, []);
 
   useEffect(() => {
     if (!user) return;

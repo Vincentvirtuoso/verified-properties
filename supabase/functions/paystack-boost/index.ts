@@ -75,7 +75,7 @@ async function handle(req: Request): Promise<Response> {
   const body = await paystack("/transaction/initialize", {
     email: user.email,
     amount: months * BOOST_PRICE_KOBO_PER_MONTH,
-    callback_url: `${APP_URL}/dashboard/listings?boost=1&verify=1`, // confirm route
+    callback_url: `${APP_URL}/dashboard?tab=listings&boost=1&verify=1`,
     metadata: {
       purpose: "listing_boost",
       property_id: property.id,
