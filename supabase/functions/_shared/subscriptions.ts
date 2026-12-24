@@ -6,10 +6,15 @@ export const admin = createClient(
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
 );
 
-const PLAN_CODES: Record<string, string> = {
+export const PLAN_CODES: Record<string, string> = {
   starter: Deno.env.get("PAYSTACK_STARTER_PLAN_CODE")!,
   growth: Deno.env.get("PAYSTACK_GROWTH_PLAN_CODE")!,
   business: Deno.env.get("PAYSTACK_BUSINESS_PLAN_CODE")!,
+};
+export const PRICE_KOBO: Record<string, number> = {
+  starter: 10_000_000,
+  growth: 20_000_000,
+  business: 40_000_000,
 };
 export const TRIAL_DAYS = 7;
 export const PERIOD_DAYS = 30;
@@ -130,7 +135,7 @@ export async function updateBySubscription(
   if (error) console.error("updateBySubscription failed", code, error);
 }
 
-async function claimCharge(
+export async function claimCharge(
   reference: string,
   ownerType: string,
   ownerId: string,

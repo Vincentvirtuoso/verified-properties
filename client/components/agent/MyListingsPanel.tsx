@@ -25,9 +25,9 @@ import {
   type Bucket,
 } from "@/components/common/MyListingsCard";
 import { BoostListingDialog } from "./BoostListingDialog";
-import { cn } from "@/lib/utils";
 import { Skeleton } from "@affilhomes/shared/ui";
 import { FilterChips } from "@affilhomes/shared/ui/FilterChips";
+import { createClient } from "@affilhomes/shared/supabase/client";
 
 const PAGE_SIZE = 8;
 
@@ -90,6 +90,32 @@ export function MyListingsPanel() {
   useEffect(() => {
     setPage(1);
   }, [filter, query]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get("reference") ?? params.get("trxref");
+    if (params.get("boost") !== "1" || !reference) return;
+
+    createClient()
+      .functions.invoke("paystack-verify-subscription", { body: { reference } })
+      .then(({ data }) => {
+        if (data?.status === "active" || data?.status === "duplicate") {
+          setNotice("Your listing is boosted.");
+        } else {
+          setNotice(
+            "Your boost payment is still processing. Refresh in a moment.",
+          );
+        }
+        setTick((t) => t + 1);
+      })
+      .catch(() =>
+        setError(
+          "We couldn't confirm your boost. Contact support if you were charged.",
+        ),
+      );
+
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   const counts = useMemo(() => {
     const c: Record<Bucket, number> = {
@@ -343,8 +369,15 @@ export function MyListingsPanel() {
       <BoostListingDialog
         listing={boosting}
         onClose={() => setBoosting(null)}
-        onConfirm={async () => {
-          // TODO: payment + boost activation (see BoostListingDialog notes)
+        onConfirm={async (listing, months) => {
+          const { data, error } = await createClient().functions.invoke(
+            "paystack-boost",
+            { body: { propertyId: listing._id, months } },
+          );
+          if (error) throw new Error(errorText(error));
+          if (!data?.url)
+            throw new Error("Couldn't start payment. Please try again.");
+          window.location.href = data.url;
         }}
       />
     </div>

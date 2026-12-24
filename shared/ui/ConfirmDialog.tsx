@@ -214,13 +214,13 @@ function ConfirmDialog({
           </div>
         )}
 
-        <div className="mt-6 flex gap-3 justify-end">
+        <div className="mt-6 flex gap-3 justify-end flex-wrap">
           <Button variant="ghost" onClick={onCancel} className="text-sm">
             {cancelLabel}
           </Button>
           <Button
             ref={confirmBtnRef}
-            variant={variant === "danger" ? "danger" : "secondary"}
+            variant={variant === "danger" ? "danger" : "primary"}
             onClick={handleConfirm}
             className="text-sm"
           >

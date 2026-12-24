@@ -8,8 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuCheck, LuLock, LuPhone, LuSparkles } from "react-icons/lu";
-import { Breadcrumbs } from "@/components/common/BreadCrumbs";
+import { LuLock, LuSparkles } from "react-icons/lu";
 
 import { createClient } from "@affilhomes/shared/supabase/client";
 import {
@@ -30,6 +29,17 @@ import {
   type Tier,
 } from "@/lib/ai-tiers";
 import { Callout } from "@affilhomes/shared/ui/Callout";
+import { useConfirm } from "@/contexts/ConfirmDialog";
+
+function estimateUpgradeNaira(
+  currentNaira: number,
+  newNaira: number,
+  periodEnd: string,
+) {
+  const msLeft = new Date(periodEnd).getTime() - Date.now();
+  const remaining = Math.min(1, Math.max(0, msLeft / (30 * 86_400_000)));
+  return Math.round((newNaira - currentNaira) * remaining);
+}
 
 // ---------- Types ----------
 
@@ -212,6 +222,9 @@ export function AIPlansPage({
     listings[0]?.id ?? null,
   );
   const [activeSimulationIndex, setActiveSimulationIndex] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const { confirm } = useConfirm();
 
   useEffect(() => {
     setActiveSimulationIndex(0);
@@ -367,10 +380,40 @@ export function AIPlansPage({
 
   // Upgrades are immediate with prorated billing (decided).
   // Requires the ai-change-plan edge function, which is not built yet.
+  // Upgrades charge the saved card immediately, so confirm first.
   const upgrade = async (tier: Tier) => {
+    if (!sub || !currentTier) return;
+
+    const cfg = AI_TIERS[tier];
+    const current = AI_TIERS[currentTier];
+    const estimate = estimateUpgradeNaira(
+      current.priceNaira,
+      cfg.priceNaira,
+      sub.current_period_end!,
+    );
+    const renewsOn = new Date(sub.current_period_end!).toLocaleDateString(
+      "en-NG",
+      {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "Africa/Lagos",
+      },
+    );
+
+    const approved = await confirm({
+      title: `Upgrade to ${cfg.name}?`,
+      message: `Your saved card will be charged about ${money(estimate)} now, covering the rest of your current period. ${cfg.name} then bills ${money(cfg.priceNaira)} a month from ${renewsOn}.`,
+      confirmLabel: `Pay about ${money(estimate)} and upgrade`,
+      cancelLabel: "Keep current plan",
+      variant: "warning",
+    });
+    if (!approved) return;
+
     const key = `upgrade:${tier}`;
     setBusy(key);
     setError(null);
+    setNotice(null);
     try {
       const { data, error } = await createClient().functions.invoke(
         "ai-change-plan",
@@ -383,10 +426,13 @@ export function AIPlansPage({
         },
       );
       if (error) throw error;
-      if (data?.url) {
-        window.location.href = data.url;
-        return;
-      }
+
+      const chargedNaira = (data?.chargedKobo ?? 0) / 100;
+      setNotice(
+        chargedNaira > 0
+          ? `Upgraded to ${cfg.name}. ${money(chargedNaira)} was charged to your card.`
+          : `Upgraded to ${cfg.name}. No charge was needed.`,
+      );
       await load();
     } catch (e) {
       setError(await functionError(e));
@@ -441,9 +487,15 @@ export function AIPlansPage({
       </header>
 
       {confirming && (
-        <Callout open variant="info">
+        <Callout open variant="info" position="bottom-right">
           Confirming your payment. This usually takes a few seconds.
         </Callout>
+      )}
+
+      {notice && (
+        <div role="status" className="text-sm font-medium text-success">
+          {notice}
+        </div>
       )}
 
       {timedOut && (
@@ -892,6 +944,13 @@ export function AIPlansPage({
               tierRank(t) > tierRank(currentTier) &&
               sub?.status === "active";
 
+            // Lower tiers on an active paid plan. Downgrades are not offered.
+            const isDowngrade =
+              live &&
+              currentTier !== null &&
+              tierRank(t) < tierRank(currentTier) &&
+              sub?.status === "active";
+
             const isBuyBusy = busy === `buy:${t}`;
             const isTrialBusy = busy === `trial:${t}`;
             const isUpgradeBusy = busy === `upgrade:${t}`;
@@ -980,6 +1039,11 @@ export function AIPlansPage({
                         Upgrade to {cfg.name}
                       </Button>
                     )
+                  ) : isDowngrade ? (
+                    <div className="rounded-lg bg-muted/5 px-3 py-3 text-center text-xs text-muted">
+                      Downgrades aren&apos;t available. Contact support to
+                      discuss changing your plan.
+                    </div>
                   ) : (
                     <>
                       {trialAvailable && (

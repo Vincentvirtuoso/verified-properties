@@ -4,6 +4,7 @@ import {
   updateBySubscription,
   GRACE_DAYS,
 } from "../_shared/subscriptions.ts";
+import { activateBoost } from "../_shared/boosts.ts";
 
 Deno.serve(async (req) => {
   const body = await req.text();
@@ -16,6 +17,10 @@ Deno.serve(async (req) => {
 
   switch (event.event) {
     case "charge.success":
+      if (d.metadata?.purpose === "listing_boost") {
+        await activateBoost(d);
+        break;
+      }
       if (d.metadata?.purpose === "ai_trial") await startSubscription(d, true);
       if (d.metadata?.purpose === "ai_start") await startSubscription(d, false);
       break;

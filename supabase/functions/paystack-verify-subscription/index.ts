@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { paystackGet } from "../_shared/paystack.ts";
 import { startSubscription } from "../_shared/subscriptions.ts";
+import { activateBoost } from "../_shared/boosts.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -15,6 +16,16 @@ const cors = {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+
+  try {
+    return await handle(req);
+  } catch (err) {
+    console.error("paystack-verify-subscription crashed", err);
+    return json({ error: "Something went wrong. Please try again." }, 500);
+  }
+});
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
 
   const token = req.headers.get("authorization")?.replace("Bearer ", "") ?? "";
@@ -44,6 +55,15 @@ Deno.serve(async (req) => {
   if (res.data?.status !== "success") return json({ status: "pending" });
 
   const charge = res.data;
+
+  if (charge.metadata?.purpose === "listing_boost") {
+    if (charge.metadata.paid_by !== user.id) {
+      return json({ error: "Not your payment." }, 403);
+    }
+    const result = await activateBoost(charge);
+    return json({ status: result });
+  }
+
   const { purpose, owner_type, owner_id } = charge.metadata ?? {};
   if (purpose !== "ai_trial" && purpose !== "ai_start") {
     return json({ error: "Not an AI payment." }, 400);
@@ -65,7 +85,7 @@ Deno.serve(async (req) => {
 
   const result = await startSubscription(charge, purpose === "ai_trial");
   return json({ status: result });
-});
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
