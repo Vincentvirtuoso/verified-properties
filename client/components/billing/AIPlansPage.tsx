@@ -29,6 +29,7 @@ import {
   tierRank,
   type Tier,
 } from "@/lib/ai-tiers";
+import { Callout } from "@affilhomes/shared/ui/Callout";
 
 // ---------- Types ----------
 
@@ -187,7 +188,6 @@ async function functionError(error: unknown) {
 }
 
 // ---------- Component ----------
-
 export function AIPlansPage({
   ownerType,
   ownerId,
@@ -206,6 +206,8 @@ export function AIPlansPage({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkMessage, setCheckMessage] = useState<string | null>(null);
   const [selectedListingId, setSelectedListingId] = useState<string | null>(
     listings[0]?.id ?? null,
   );
@@ -216,6 +218,8 @@ export function AIPlansPage({
   }, [selectedListingId]);
 
   const verifying = searchParams.get("verify") === "1";
+  // Paystack adds "reference" (and "trxref") to the callback URL.
+  const reference = searchParams.get("reference") ?? searchParams.get("trxref");
   const live = isLive(sub);
   const currentTier = (sub?.tier as Tier | undefined) ?? null;
   const trialAvailable = canManage && verified && !live && !sub?.trial_used;
@@ -279,13 +283,66 @@ export function AIPlansPage({
     return () => clearInterval(timer);
   }, [verifying, load, router, pathname]);
 
+  // Manual fallback: ask Paystack directly about this payment.
+  const checkPayment = async () => {
+    if (!reference) {
+      setCheckMessage(
+        "We couldn't find the payment reference. Contact support with the email you paid with.",
+      );
+      return;
+    }
+    setChecking(true);
+    setCheckMessage(null);
+    try {
+      const { data, error } = await createClient().functions.invoke(
+        "paystack-verify-subscription",
+        { body: { reference } },
+      );
+      if (error) throw error;
+
+      switch (data?.status) {
+        case "trialing":
+        case "active": {
+          const next = await load();
+          if (isLive(next)) {
+            setTimedOut(false);
+            router.replace(pathname);
+          } else {
+            setCheckMessage(
+              "Payment confirmed. Your plan is still updating, so refresh in a moment.",
+            );
+          }
+          break;
+        }
+        case "duplicate":
+          setCheckMessage(
+            "This payment is already being processed. Give it a moment, then refresh.",
+          );
+          break;
+        case "pending":
+          setCheckMessage(
+            "Paystack still shows this payment as pending. Try again in a minute.",
+          );
+          break;
+        default:
+          setCheckMessage(
+            "We couldn't start your plan from this payment. Contact support if you were charged.",
+          );
+      }
+    } catch (e) {
+      setCheckMessage(await functionError(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const start = async (tier: Tier, trial: boolean) => {
     const key = `${trial ? "trial" : "buy"}:${tier}`;
     setBusy(key);
     setError(null);
     try {
       const { data, error } = await createClient().functions.invoke(
-        "ai-subscribe",
+        "paystack-initialize",
         {
           body: {
             ownerType,
@@ -383,23 +440,39 @@ export function AIPlansPage({
         </a>
       </header>
 
-      {/* Payment feedback */}
       {confirming && (
-        <Alert>
+        <Callout open variant="info">
           Confirming your payment. This usually takes a few seconds.
-        </Alert>
+        </Callout>
       )}
 
       {timedOut && (
         <Alert variant="warning">
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-foreground">
-              Payment confirmation is taking longer than expected
-            </p>
-            <p className="text-sm leading-relaxed text-muted">
-              Your payment may still be processing. Check your subscription
-              status or contact support if the issue persists.
-            </p>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">
+                Payment confirmation is taking longer than expected
+              </p>
+              <p className="text-sm leading-relaxed text-muted">
+                Your payment may still be processing. You can check it now, or
+                reload this page. Contact support if the issue persists.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={checkPayment}
+              disabled={checking}
+              className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {checking ? "Checking payment..." : "Check payment now"}
+            </button>
+
+            {checkMessage && (
+              <p className="text-sm leading-relaxed text-muted">
+                {checkMessage}
+              </p>
+            )}
           </div>
         </Alert>
       )}
@@ -686,7 +759,7 @@ export function AIPlansPage({
                   Buyer questions
                 </p>
 
-                <div className="flex gap-2 whitespace-nowrap overflow-x-auto">
+                <div className="flex gap-2 whitespace-nowrap overflow-x-auto md:flex-col md:overflow-y-auto">
                   {simulation.map((qa, index) => (
                     <button
                       key={qa.question}

@@ -273,7 +273,7 @@ function RecentListings({
           </div>
         )
       ) : listings.length === 0 && !loading ? (
-        <div className="rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-10 text-center">
+        <div className="rounded-2xl border border-dashed border-border bg-muted/10 px-6 py-10 text-center">
           <p className="text-sm font-medium text-foreground">No listings yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Your recent listings will appear here.

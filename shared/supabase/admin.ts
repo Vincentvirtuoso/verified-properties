@@ -516,7 +516,7 @@ export async function reviewVideo(
 /** Asks the server to post an approved video to the Affilhomes YouTube channel. */
 export async function postVideoToYouTube(
   id: string,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; status: number; message: string }> {
   const res = await fetch(`/api/videos/${encodeURIComponent(id)}/publish`, {
     method: "POST",
     credentials: "include",
@@ -524,6 +524,7 @@ export async function postVideoToYouTube(
   const body = await res.json().catch(() => ({}));
   return {
     ok: res.ok,
+    status: res.status,
     message:
       body?.message ??
       body?.error ??

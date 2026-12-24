@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   AdminVideoCounts,
   documentLink,
+  errorText,
   fetchAdminVideoCounts,
   fetchAdminVideos,
   postVideoToYouTube,
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui/ReviewActions";
 import { useAdminList } from "@/hooks/useAdminList";
 import { Alert } from "@affilhomes/shared/ui/Alert";
+import { Callout, CalloutVariant } from "@affilhomes/shared/ui/Callout";
 
 type Filter = "pending" | "approved" | "changes_requested" | "rejected";
 
@@ -45,6 +47,8 @@ const QUICK_REASONS = {
   ],
 } satisfies Partial<Record<"approve" | "reject" | "more_info", string[]>>;
 
+type Notice = { open: boolean; message: string; variant: CalloutVariant };
+
 export function VideosTab() {
   const [filter, setFilter] = useState<Filter>("pending");
 
@@ -57,7 +61,11 @@ export function VideosTab() {
   const [watching, setWatching] = useState<string | null>(null);
   const [watchErrors, setWatchErrors] = useState<Record<string, string>>({});
   const [posting, setPosting] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>({
+    open: false,
+    message: "",
+    variant: "info",
+  });
   const [counts, setCounts] = useState<AdminVideoCounts | null>(null);
 
   const reloadCounts = async () => {
@@ -97,15 +105,19 @@ export function VideosTab() {
     });
   };
 
+  const show = (message: string, variant: CalloutVariant) =>
+    setNotice({ open: true, message, variant });
+
   const post = async (id: string) => {
     setPosting(id);
-    setNotice(null);
-
     try {
       const res = await postVideoToYouTube(id);
-      setNotice(res.message);
+      show(
+        res.message,
+        res.status === 202 ? "warning" : res.ok ? "success" : "danger",
+      );
     } catch {
-      setNotice("Couldn't reach YouTube. Try again.");
+      show("Couldn't reach YouTube. Try again.", "danger");
     } finally {
       setPosting(null);
       reload();
@@ -117,13 +129,31 @@ export function VideosTab() {
     decision: "approve" | "reject" | "more_info",
     reason: string,
   ) => {
-    await reviewVideo(v.id, decision, reason);
-
+    try {
+      await reviewVideo(v.id, decision, reason);
+    } catch (err) {
+      // Shows database rejections, such as self-review or a non-live listing.
+      show(errorText(err, "Couldn't save the decision."), "danger");
+      return;
+    }
     if (decision === "approve") {
       await post(v.id);
+      return;
     }
+    show(
+      decision === "reject"
+        ? "Video rejected."
+        : "Changes requested from the owner.",
+      "success",
+    );
     reload();
   };
+
+  useEffect(() => {
+    if (!notice.open || notice.variant !== "success") return;
+    const t = setTimeout(() => setNotice((n) => ({ ...n, open: false })), 5000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   return (
     <section className="space-y-5">
@@ -167,8 +197,21 @@ export function VideosTab() {
         ]}
       />
 
-      {notice && <Alert>{notice}</Alert>}
-      {error && <Alert>{error}</Alert>}
+      <Callout
+        open={notice.open}
+        variant={notice.variant}
+        position="bottom-right"
+        onClose={() => setNotice((n) => ({ ...n, open: false }))}
+        title={
+          notice.variant === "danger"
+            ? "Something went wrong"
+            : notice.variant === "warning"
+              ? "Not posted yet"
+              : "Done"
+        }
+      >
+        {notice.message}
+      </Callout>
 
       {!rows ? (
         <p className="py-8 text-center text-sm text-muted-foreground">
@@ -215,11 +258,23 @@ export function VideosTab() {
                     </div>
                   </div>
 
-                  <StatusPill>{v.status.replace("_", " ")}</StatusPill>
+                  <StatusPill
+                    tone={
+                      v.status === "approved"
+                        ? "success"
+                        : v.status === "changes_requested"
+                          ? "warning"
+                          : v.status === "rejected"
+                            ? "danger"
+                            : "neutral"
+                    }
+                  >
+                    {v.status.replace("_", " ")}
+                  </StatusPill>
                 </div>
 
                 {v.reviewNote && (
-                  <div className="rounded-xl bg-muted/50 px-3 py-2">
+                  <div className="rounded-xl bg-muted/20 px-3 py-2">
                     <p className="text-xs font-medium text-foreground">
                       Review note
                     </p>
