@@ -29,6 +29,7 @@ import { Skeleton } from "@affilhomes/shared/ui";
 import { FilterChips } from "@affilhomes/shared/ui/FilterChips";
 import { createClient } from "@affilhomes/shared/supabase/client";
 import { useRef } from "react";
+import { Callout } from "@affilhomes/shared/ui/Callout";
 
 const PAGE_SIZE = 8;
 
@@ -321,9 +322,13 @@ export function MyListingsPanel() {
       )}
 
       {notice && (
-        <p className="rounded-xl bg-primary/5 px-4 py-3 text-sm text-foreground">
+        <Callout
+          variant={notice === "Your listing is boosted." ? "success" : "info"}
+          open
+          position="bottom-right"
+        >
           {notice}
-        </p>
+        </Callout>
       )}
       {error && (
         <p

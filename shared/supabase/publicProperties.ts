@@ -16,8 +16,16 @@ import type {
  * 007_public_listings.sql, which expose safe fields only.
  */
 
-// Documents are excluded from the embed: property_documents is private.
 const PUBLIC_PROPERTY_SELECT = "*, property_images(url, alt, sort_order)";
+
+export const BOOST_BONUS_DAYS = 14;
+
+/** Same ranking as public_listing_ids: created_at, plus the boost bonus while a boost is live. */
+export function rankingTime(p: PopulatedProperty, now: number): number {
+  const created = p.createdAt ? new Date(p.createdAt).getTime() : 0;
+  const boosted = !!p.boostEndsAt && new Date(p.boostEndsAt).getTime() > now;
+  return created + (boosted ? BOOST_BONUS_DAYS * 86_400_000 : 0);
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function mapPublicOwner(row: any): PopulatedUser {
@@ -148,7 +156,7 @@ export async function fetchActiveProperties(
   const limit = options.limit ?? 50;
 
   const { data: idRows, error } = await supabase.rpc("public_listing_ids", {
-    _boost_bonus_days: options.boostBonusDays ?? 14,
+    _boost_bonus_days: options.boostBonusDays ?? BOOST_BONUS_DAYS,
     _tier: options.tier ?? null,
     _limit: limit,
     _offset: options.offset ?? 0,

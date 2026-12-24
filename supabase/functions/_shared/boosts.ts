@@ -6,6 +6,19 @@ export const BOOST_PRICE_KOBO_PER_MONTH = 100_000; // ₦1,000
 
 export type BoostResult = "active" | "duplicate" | "failed";
 
+/** Adds calendar months in UTC, clamping to the last day of the target month. */
+function addMonthsClamped(from: Date, months: number): Date {
+  const day = from.getUTCDate();
+  const result = new Date(from);
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDay = new Date(
+    Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  result.setUTCDate(Math.min(day, lastDay));
+  return result;
+}
+
 /**
  * Activates a boost from a successful charge. Safe to call from the webhook
  * and from manual verify: the first caller to claim the reference does the work.
@@ -58,8 +71,7 @@ export async function activateBoost(charge: any): Promise<BoostResult> {
     ? new Date(property.boost_ends_at)
     : null;
   const startsAt = currentEnd && currentEnd > now ? currentEnd : now;
-  const endsAt = new Date(startsAt);
-  endsAt.setMonth(endsAt.getMonth() + months);
+  const endsAt = addMonthsClamped(startsAt, months);
 
   const { data: boost, error: insErr } = await admin
     .from("listing_boosts")

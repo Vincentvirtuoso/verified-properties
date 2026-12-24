@@ -60,6 +60,7 @@ import { OverflowMenu } from "@/components/common/OverflowMenu";
 import { ProfileModal } from "@/components/profile/ProfileModal";
 import { useCompactOnScroll } from "@/hooks/useCompactOnScroll";
 import { useStickyBannerOffset } from "@/hooks/useStickyBannerOffset";
+import { formatBoostEnd, isBoosted } from "@/utils/helpers";
 
 type QuickActionColor =
   | "primary"
@@ -130,16 +131,6 @@ const isRoleKey = (value?: string | null): value is RoleKey =>
 
 const tabHref = (id: AgentTabId) =>
   id === "overview" ? "/dashboard" : `/dashboard?tab=${id}`;
-
-const isBoosted = (item: PopulatedProperty) =>
-  !!item.boostEndsAt && new Date(item.boostEndsAt).getTime() > Date.now();
-
-const formatBoostEnd = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-NG", {
-    timeZone: "Africa/Lagos",
-    day: "numeric",
-    month: "long",
-  });
 
 /** Agent tabs depend on sub-role: the role tab only appears for role-specific agents. */
 function getAgentTabs(subRole?: string | null): AgentTab[] {

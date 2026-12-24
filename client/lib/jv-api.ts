@@ -1,27 +1,16 @@
 /* ============================================================
- * JV dummy API
- * Mirrors the contract in /areas/jv-requests.md. Access rules,
- * redaction, and ownership are enforced here the way the server
- * will enforce them. Replace bodies with fetch() calls when the
- * backend lands; pages don't change.
+ * JV API (Supabase)
+ * Every call goes to an RPC or an edge function. Access, redaction,
+ * ownership and read-only rules are enforced in Postgres.
+ * The `viewer` argument stays so pages don't change. The server
+ * ignores it and derives the user from the session.
  * ============================================================ */
 
-import {
-  JV_PROFILES,
-  JV_REQUESTS,
-  JV_SUBSCRIPTIONS,
-  JV_THREAD_MESSAGES,
-  type JvRequestRecord,
-  type JvRequestStatus,
-  type JvResponseRecord,
-  type JvStrategy,
-  type JvThreadMessage,
-} from "@/data/jv-requests";
-import { JV_PLANS, type JvPlanId } from "@/data/jv-plans";
+import { supabase } from "@affilhomes/shared/supabase/client";
+import type { JvPlanId } from "@/data/jv-plans";
+import type { JvStrategy } from "@/data/jv-requests";
 
-/* ============================================================
- * Types
- * ============================================================ */
+/* ---------- Types ---------- */
 
 export type JvViewer = { id: string; role: "viewer" | "agent" | "company" };
 
@@ -48,9 +37,9 @@ export type ReadOnlyReason = "request_closed" | "inactive";
 export type JvAccessReason =
   | "subscribed"
   | "not_subscribed"
+  | "not_eligible"
   | "role_not_eligible";
 
-// Subscriber view: no poster id, name, or contact.
 export interface JvRequestPublic {
   id: string;
   posterLabel: "Verified poster" | "Unverified poster";
@@ -64,28 +53,27 @@ export interface JvRequestPublic {
   alreadyResponded: boolean;
 }
 
-// Poster view: contact details only on accepted responses.
 export interface JvResponseOwn {
   id: string;
   message: string;
-  status: JvResponseRecord["status"];
+  status: "pending" | "accepted" | "declined" | "withdrawn";
   createdAt: string;
   contact?: { name: string; email: string; phone: string };
 }
 
 export interface JvRequestOwn {
   id: string;
-  posterVerified: boolean;
   area: string;
   requestType: string;
   budgetMin: number;
   budgetMax: number;
   strategyPreference: JvStrategy;
   description: string;
-  status: JvRequestStatus;
+  status: "open" | "matched" | "closed" | "withdrawn";
   createdAt: string;
   updatedAt: string | null;
   nextEditAt: string | null;
+  posterVerified: boolean;
   responses: JvResponseOwn[];
 }
 
@@ -114,167 +102,12 @@ export interface JvThreadDetail {
   readOnlyReason?: ReadOnlyReason;
 }
 
-/* ============================================================
- * Constants
- * ============================================================ */
+/* ---------- Constants ---------- */
 
 export const THREAD_INACTIVITY_DAYS = 90;
 export const EDIT_COOLDOWN_HOURS = 5;
-const HOUR_MS = 3_600_000;
-const EDIT_COOLDOWN_MS = EDIT_COOLDOWN_HOURS * HOUR_MS;
-const MIN_DESCRIPTION_LENGTH = 30;
-const MAX_MESSAGE_LENGTH = 2000;
-const DAY_MS = 86_400_000;
 
-/* ============================================================
- * Internal helpers
- * ============================================================ */
-
-const latency = () => new Promise((resolve) => setTimeout(resolve, 350));
-
-function hasActiveSubscription(viewerId: string) {
-  const sub = JV_SUBSCRIPTIONS[viewerId];
-  return (
-    !!sub && sub.status === "active" && new Date(sub.expiresAt) > new Date()
-  );
-}
-
-// Browsing and responding need an agent or company role plus an active subscription.
-function canBrowse(viewer: JvViewer) {
-  return (
-    (viewer.role === "agent" || viewer.role === "company") &&
-    hasActiveSubscription(viewer.id)
-  );
-}
-
-function findRequest(id: string) {
-  return JV_REQUESTS.find((r) => r.id === id);
-}
-
-function findResponse(responseId: string) {
-  for (const request of JV_REQUESTS) {
-    const response = request.responses.find((res) => res.id === responseId);
-    if (response) return { request, response };
-  }
-  return undefined;
-}
-
-function requireOwnRequest(viewer: JvViewer, id: string): JvRequestRecord {
-  const request = findRequest(id);
-  if (!request || request.posterId !== viewer.id) {
-    throw new JvApiError(404, "Request not found or you do not have access.");
-  }
-  return request;
-}
-
-function validateRequestInput(input: JvRequestPayload) {
-  if (!input.area.trim()) throw new JvApiError(400, "Area is required.");
-  if (!input.requestType) throw new JvApiError(400, "Choose a request type.");
-  if (!(input.budgetMin > 0) || input.budgetMax < input.budgetMin) {
-    throw new JvApiError(400, "Check the budget range.");
-  }
-  if (input.description.trim().length < MIN_DESCRIPTION_LENGTH) {
-    throw new JvApiError(
-      400,
-      `Describe the request in at least ${MIN_DESCRIPTION_LENGTH} characters.`,
-    );
-  }
-}
-
-function toOwnView(r: JvRequestRecord): JvRequestOwn {
-  return {
-    id: r.id,
-    posterVerified: JV_PROFILES[r.posterId]?.verified ?? false,
-    area: r.area,
-    requestType: r.requestType,
-    budgetMin: r.budgetMin,
-    budgetMax: r.budgetMax,
-    strategyPreference: r.strategyPreference,
-    description: r.description,
-    status: r.status,
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt ?? null,
-    nextEditAt: nextEditAtFor(r),
-    responses: r.responses.map((res) => {
-      const profile = JV_PROFILES[res.subscriberId];
-      return {
-        id: res.id,
-        message: res.message,
-        status: res.status,
-        createdAt: res.createdAt,
-        contact:
-          res.status === "accepted" && profile
-            ? { name: profile.name, email: profile.email, phone: profile.phone }
-            : undefined,
-      };
-    }),
-  };
-}
-
-// Thread helpers. A thread exists only for an accepted response; the response id is the thread id.
-type ThreadContext = {
-  request: JvRequestRecord;
-  response: JvResponseRecord;
-  messages: JvThreadMessage[];
-};
-
-function contextFor(
-  request: JvRequestRecord,
-  response: JvResponseRecord,
-): ThreadContext {
-  return { request, response, messages: JV_THREAD_MESSAGES[response.id] ?? [] };
-}
-
-function findThread(threadId: string): ThreadContext | undefined {
-  for (const request of JV_REQUESTS) {
-    for (const response of request.responses) {
-      if (response.id === threadId && response.status === "accepted") {
-        return contextFor(request, response);
-      }
-    }
-  }
-  return undefined;
-}
-
-function isParticipant(viewerId: string, ctx: ThreadContext) {
-  return (
-    ctx.request.posterId === viewerId || ctx.response.subscriberId === viewerId
-  );
-}
-
-function counterpartOf(viewerId: string, ctx: ThreadContext) {
-  return ctx.request.posterId === viewerId
-    ? ctx.response.subscriberId
-    : ctx.request.posterId;
-}
-
-function lastActivityOf(ctx: ThreadContext) {
-  return (
-    ctx.messages.at(-1)?.sentAt ??
-    ctx.response.revealedAt ??
-    ctx.response.createdAt
-  );
-}
-
-// Policy: read-only when the request is closed or withdrawn, or after 90 days
-// idle, counted from the last message. Subscription is never checked here.
-function threadState(ctx: ThreadContext): {
-  readOnly: boolean;
-  readOnlyReason?: ReadOnlyReason;
-} {
-  if (ctx.request.status === "closed" || ctx.request.status === "withdrawn") {
-    return { readOnly: true, readOnlyReason: "request_closed" };
-  }
-  const idleMs = Date.now() - new Date(lastActivityOf(ctx)).getTime();
-  if (idleMs > THREAD_INACTIVITY_DAYS * DAY_MS) {
-    return { readOnly: true, readOnlyReason: "inactive" };
-  }
-  return { readOnly: false };
-}
-
-/* ============================================================
- * Viewer and formatting
- * ============================================================ */
+/* ---------- Viewer and formatting ---------- */
 
 export function toJvViewer(user: {
   _id: string;
@@ -296,95 +129,167 @@ export const formatJvDate = (iso: string) =>
     year: "numeric",
   });
 
-/* ============================================================
- * Access
- * ============================================================ */
+/* ---------- Error and transport helpers ---------- */
 
-export async function getJvAccess(
-  viewer: JvViewer,
-): Promise<{ canBrowse: boolean; reason: JvAccessReason }> {
-  await latency();
-  if (viewer.role === "viewer")
-    return { canBrowse: false, reason: "role_not_eligible" };
-  if (!hasActiveSubscription(viewer.id))
-    return { canBrowse: false, reason: "not_subscribed" };
-  return { canBrowse: true, reason: "subscribed" };
-}
+// Keys match the RAISE EXCEPTION messages in the migrations.
+const RPC_ERRORS: Record<string, { status: number; message: string }> = {
+  not_authenticated: { status: 401, message: "Please sign in." },
+  subscription_required: {
+    status: 403,
+    message: "An active subscription is required.",
+  },
+  not_eligible: {
+    status: 403,
+    message: "Verify your account to use JV requests.",
+  },
+  billing_not_allowed: {
+    status: 403,
+    message: "Only the company owner or a billing admin can do this.",
+  },
+  not_found: {
+    status: 404,
+    message: "We couldn't find that. It may have been removed.",
+  },
+  not_poster: { status: 403, message: "Only the poster can do this." },
+  not_participant: {
+    status: 403,
+    message: "You are not part of this conversation.",
+  },
+  own_request: {
+    status: 403,
+    message: "You can't respond to your own request.",
+  },
+  same_company: {
+    status: 403,
+    message: "Members of the posting company can't respond to its requests.",
+  },
+  request_not_open: { status: 409, message: "This request is no longer open." },
+  request_already_closed: {
+    status: 409,
+    message: "This request is already closed.",
+  },
+  already_responded: {
+    status: 409,
+    message: "You have already responded to this request.",
+  },
+  response_not_pending: {
+    status: 409,
+    message: "This response has already been handled.",
+  },
+  accept_first: {
+    status: 409,
+    message: "Accept a response before declining the others.",
+  },
+  thread_read_only: { status: 409, message: "This conversation is read-only." },
+  edit_cooldown: {
+    status: 429,
+    message: "This request was edited recently. Try again later.",
+  },
+  invalid_status: { status: 400, message: "Invalid status." },
+};
 
-/* ============================================================
- * Subscriber view: JV requests (redacted)
- * ============================================================ */
-
-export async function listOpenJvRequests(
-  viewer: JvViewer,
-): Promise<JvRequestPublic[]> {
-  await latency();
-  if (!canBrowse(viewer)) {
-    throw new JvApiError(
-      403,
-      "An active subscription is required to view JV requests.",
+function toApiError(error: { message?: string; code?: string }): JvApiError {
+  const mapped = RPC_ERRORS[error.message?.trim() ?? ""];
+  if (mapped) return new JvApiError(mapped.status, mapped.message);
+  // Postgres check violations (for example, a description that's too short).
+  if (error.code === "23514") {
+    return new JvApiError(
+      400,
+      "Some fields are invalid. Check the form and try again.",
     );
   }
-  return JV_REQUESTS.filter(
-    (r) => r.status === "open" && r.posterId !== viewer.id,
-  ).map((r) => ({
-    id: r.id,
-    posterLabel: JV_PROFILES[r.posterId]?.verified
-      ? "Verified poster"
-      : "Unverified poster",
-    area: r.area,
-    requestType: r.requestType,
-    budgetMin: r.budgetMin,
-    budgetMax: r.budgetMax,
-    strategyPreference: r.strategyPreference,
-    description: r.description,
-    createdAt: r.createdAt,
-    alreadyResponded: r.responses.some((res) => res.subscriberId === viewer.id),
-  }));
+  return new JvApiError(500, "Something went wrong. Try again.");
 }
 
-/* ============================================================
- * Poster view: own requests and mutations
- * ============================================================ */
+async function rpc<T>(
+  name: string,
+  args?: Record<string, unknown>,
+): Promise<T> {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw toApiError(error);
+  return data as T;
+}
+
+async function invokeFunction<T>(name: string, body: unknown): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T>(name, {
+    body: body as Record<string, unknown>,
+  });
+  if (!error) return data as T;
+
+  const response = (error as { context?: Response }).context;
+  const payload = await response?.json().catch(() => null);
+  throw new JvApiError(
+    response?.status ?? 500,
+    payload?.error ?? "Something went wrong. Try again.",
+  );
+}
+
+/* ---------- Access ---------- */
+
+export async function getJvAccess(
+  _viewer: JvViewer,
+): Promise<{ canBrowse: boolean; reason: JvAccessReason }> {
+  const res = await rpc<{
+    canBrowse: boolean;
+    reason: JvAccessReason;
+    expiresAt: string | null;
+  }>("jv_my_access");
+  return { canBrowse: res.canBrowse, reason: res.reason };
+}
+
+export async function getJvSubscription(
+  _viewer: JvViewer,
+): Promise<{ status: "active"; expiresAt: string } | null> {
+  const res = await rpc<{ expiresAt: string | null }>("jv_my_access");
+  return res.expiresAt ? { status: "active", expiresAt: res.expiresAt } : null;
+}
+
+/* ---------- Subscriber view ---------- */
+
+export async function listOpenJvRequests(
+  _viewer: JvViewer,
+): Promise<JvRequestPublic[]> {
+  return rpc<JvRequestPublic[]>("jv_list_open_requests");
+}
+
+export async function respondToJvRequest(
+  _viewer: JvViewer,
+  requestId: string,
+  message: string,
+): Promise<void> {
+  await rpc("jv_respond", { p_request_id: requestId, p_message: message });
+}
+
+/* ---------- Poster view ---------- */
 
 export async function listMyJvRequests(
-  viewer: JvViewer,
+  _viewer: JvViewer,
 ): Promise<JvRequestOwn[]> {
-  await latency();
-  return JV_REQUESTS.filter((r) => r.posterId === viewer.id).map(toOwnView);
+  return rpc<JvRequestOwn[]>("jv_list_my_requests");
 }
 
 export async function getMyJvRequest(
   viewer: JvViewer,
   id: string,
 ): Promise<JvRequestOwn> {
-  await latency();
-  return toOwnView(requireOwnRequest(viewer, id));
+  const found = (await listMyJvRequests(viewer)).find((r) => r.id === id);
+  if (!found)
+    throw new JvApiError(404, "Request not found or you do not have access.");
+  return found;
 }
 
 export async function createJvRequest(
-  viewer: JvViewer,
+  _viewer: JvViewer,
   input: NewJvRequestInput,
-): Promise<JvRequestOwn> {
-  await latency();
-  validateRequestInput(input);
-
-  const record: JvRequestRecord = {
-    id: `jvr_${Date.now()}`,
-    posterId: viewer.id,
-    area: input.area.trim(),
-    requestType: input.requestType,
-    budgetMin: input.budgetMin,
-    budgetMax: input.budgetMax,
-    strategyPreference: input.strategyPreference,
-    description: input.description.trim(),
-    status: "open",
-    createdAt: new Date().toISOString(),
-    updatedAt: null,
-    responses: [],
-  };
-  JV_REQUESTS.unshift(record);
-  return toOwnView(record);
+): Promise<string> {
+  return rpc<string>("jv_create_request", {
+    p_area: input.area,
+    p_request_type: input.requestType,
+    p_budget_min: input.budgetMin,
+    p_budget_max: input.budgetMax,
+    p_strategy: input.strategyPreference,
+    p_description: input.description,
+  });
 }
 
 export async function updateJvRequest(
@@ -392,292 +297,121 @@ export async function updateJvRequest(
   id: string,
   payload: JvRequestPayload,
 ): Promise<JvRequestOwn> {
-  await latency();
-  const request = requireOwnRequest(viewer, id);
-
-  if (request.status !== "open") {
-    throw new JvApiError(409, "Only open requests can be edited.");
-  }
-  validateRequestInput(payload);
-
-  const nextEditAt = nextEditAtFor(request);
-  if (nextEditAt && Date.now() < new Date(nextEditAt).getTime()) {
-    throw new JvApiError(
-      429,
-      `This request was edited recently. You can edit it again after ${EDIT_COOLDOWN_HOURS} hours.`,
-    );
-  }
-
-  request.area = payload.area.trim();
-  request.requestType = payload.requestType;
-  request.budgetMin = payload.budgetMin;
-  request.budgetMax = payload.budgetMax;
-  request.strategyPreference = payload.strategyPreference;
-  request.description = payload.description.trim();
-  request.updatedAt = new Date().toISOString();
-
-  return toOwnView(request);
+  await rpc("jv_update_request", {
+    p_id: id,
+    p_area: payload.area,
+    p_request_type: payload.requestType,
+    p_budget_min: payload.budgetMin,
+    p_budget_max: payload.budgetMax,
+    p_strategy: payload.strategyPreference,
+    p_description: payload.description,
+  });
+  return getMyJvRequest(viewer, id);
 }
 
 export async function setJvRequestStatus(
-  viewer: JvViewer,
+  _viewer: JvViewer,
   requestId: string,
   status: "closed" | "withdrawn",
 ): Promise<void> {
-  await latency();
-  const request = requireOwnRequest(viewer, requestId);
-  if (request.status === "closed" || request.status === "withdrawn") {
-    throw new JvApiError(409, "This request is already closed.");
-  }
-  request.status = status;
+  await rpc("jv_set_request_status", { p_id: requestId, p_status: status });
 }
 
-/* ============================================================
- * Responses
- * ============================================================ */
-
-export async function respondToJvRequest(
-  viewer: JvViewer,
-  requestId: string,
-  message: string,
-): Promise<void> {
-  await latency();
-  if (!canBrowse(viewer)) {
-    throw new JvApiError(403, "An active subscription is required to respond.");
-  }
-  const request = findRequest(requestId);
-  if (!request) throw new JvApiError(404, "Request not found.");
-  if (request.posterId === viewer.id) {
-    throw new JvApiError(403, "You can't respond to your own request.");
-  }
-  if (request.status !== "open")
-    throw new JvApiError(409, "This request is no longer open.");
-  if (request.responses.some((res) => res.subscriberId === viewer.id)) {
-    throw new JvApiError(409, "You have already responded to this request.");
-  }
-
-  const body = message.trim();
-  if (!body) throw new JvApiError(400, "Write a short message.");
-  if (body.length > MAX_MESSAGE_LENGTH) {
-    throw new JvApiError(
-      400,
-      `Messages are limited to ${MAX_MESSAGE_LENGTH.toLocaleString("en-NG")} characters.`,
-    );
-  }
-
-  request.responses.push({
-    id: `jvres_${Date.now()}`,
-    requestId,
-    subscriberId: viewer.id,
-    message: body,
-    status: "pending",
-    createdAt: new Date().toISOString(),
-  });
-}
+/* ---------- Responses ---------- */
 
 export async function acceptJvResponse(
-  viewer: JvViewer,
+  _viewer: JvViewer,
   responseId: string,
 ): Promise<void> {
-  await latency();
-  const found = findResponse(responseId);
-  if (!found) throw new JvApiError(404, "Response not found.");
-  if (found.request.posterId !== viewer.id) {
-    throw new JvApiError(403, "Only the poster can accept a response.");
-  }
-  if (found.request.status !== "open")
-    throw new JvApiError(409, "This request is no longer open.");
-  if (found.response.status !== "pending") {
-    throw new JvApiError(409, "This response has already been handled.");
-  }
-  found.response.status = "accepted";
-  found.response.revealedAt = new Date().toISOString();
-  found.request.status = "matched";
+  await rpc("jv_accept_response", { p_response_id: responseId });
 }
 
 export async function declineJvResponse(
-  viewer: JvViewer,
+  _viewer: JvViewer,
   responseId: string,
 ): Promise<void> {
-  await latency();
-  const found = findResponse(responseId);
-  if (!found) throw new JvApiError(404, "Response not found.");
-  if (found.request.posterId !== viewer.id) {
-    throw new JvApiError(403, "Only the poster can decline a response.");
-  }
-  if (found.response.status !== "pending") {
-    throw new JvApiError(409, "This response has already been handled.");
-  }
-  found.response.status = "declined";
+  await rpc("jv_decline_response", { p_response_id: responseId });
 }
 
-// Explicit poster action after a match. Accepting never auto-declines the rest.
 export async function declineOtherJvResponses(
-  viewer: JvViewer,
+  _viewer: JvViewer,
   requestId: string,
 ): Promise<number> {
-  await latency();
-  const request = requireOwnRequest(viewer, requestId);
-  if (request.status !== "matched") {
-    throw new JvApiError(409, "Accept a response before declining the others.");
-  }
-
-  let declined = 0;
-  for (const res of request.responses) {
-    if (res.status === "pending") {
-      res.status = "declined";
-      declined++;
-    }
-  }
-  return declined;
+  return rpc<number>("jv_decline_other_responses", { p_request_id: requestId });
 }
 
-/* ============================================================
- * Threads (accepted conversations)
- * Deliberately no subscription check: lapsed subscribers keep
- * access to accepted threads, per policy.
- * ============================================================ */
+/* ---------- Threads ---------- */
 
+// Lapsed subscribers keep access to their accepted threads. The RPC doesn't check subscription.
 export async function listMyJvThreads(
-  viewer: JvViewer,
+  _viewer: JvViewer,
 ): Promise<JvThreadSummary[]> {
-  await latency();
-  const threads: JvThreadSummary[] = [];
-
-  for (const request of JV_REQUESTS) {
-    for (const response of request.responses) {
-      if (response.status !== "accepted") continue;
-      const ctx = contextFor(request, response);
-      if (!isParticipant(viewer.id, ctx)) continue;
-
-      const last = ctx.messages.at(-1);
-      threads.push({
-        id: response.id,
-        requestTitle: `${request.requestType} · ${request.area}`,
-        counterpartName:
-          JV_PROFILES[counterpartOf(viewer.id, ctx)]?.name ?? "Unknown",
-        lastMessagePreview: last ? last.text.slice(0, 80) : "No messages yet",
-        lastActivityAt: lastActivityOf(ctx),
-        ...threadState(ctx),
-      });
-    }
-  }
-
-  return threads.sort((a, b) =>
-    b.lastActivityAt.localeCompare(a.lastActivityAt),
-  );
+  return rpc<JvThreadSummary[]>("jv_list_my_threads");
 }
 
 export async function getJvThread(
-  viewer: JvViewer,
+  _viewer: JvViewer,
   threadId: string,
 ): Promise<JvThreadDetail> {
-  await latency();
-  const ctx = findThread(threadId);
-  if (!ctx) throw new JvApiError(404, "Conversation not found.");
-  if (!isParticipant(viewer.id, ctx)) {
-    throw new JvApiError(403, "You are not part of this conversation.");
-  }
-
-  const other = JV_PROFILES[counterpartOf(viewer.id, ctx)];
-  return {
-    id: threadId,
-    requestTitle: `${ctx.request.requestType} · ${ctx.request.area}`,
-    counterpart: {
-      name: other?.name ?? "Unknown",
-      email: other?.email ?? "",
-      phone: other?.phone ?? "",
-    },
-    messages: ctx.messages.map((m) => ({
-      id: m.id,
-      text: m.text,
-      sentAt: m.sentAt,
-      isMine: m.senderId === viewer.id,
-      senderName: JV_PROFILES[m.senderId]?.name ?? "Unknown",
-    })),
-    ...threadState(ctx),
-  };
+  return rpc<JvThreadDetail>("jv_get_thread", { p_response_id: threadId });
 }
 
 export async function sendJvMessage(
-  viewer: JvViewer,
+  _viewer: JvViewer,
   threadId: string,
   text: string,
 ): Promise<void> {
-  await latency();
-  const ctx = findThread(threadId);
-  if (!ctx) throw new JvApiError(404, "Conversation not found.");
-  if (!isParticipant(viewer.id, ctx)) {
-    throw new JvApiError(403, "You are not part of this conversation.");
-  }
-  if (threadState(ctx).readOnly)
-    throw new JvApiError(409, "This conversation is read-only.");
-
-  const body = text.trim();
-  if (!body) throw new JvApiError(400, "Write a message first.");
-  if (body.length > MAX_MESSAGE_LENGTH) {
-    throw new JvApiError(
-      400,
-      `Messages are limited to ${MAX_MESSAGE_LENGTH.toLocaleString("en-NG")} characters.`,
-    );
-  }
-
-  // Only writes create the message list, so reads never mutate state.
-  const list = (JV_THREAD_MESSAGES[threadId] ??= []);
-  list.push({
-    id: `msg_${Date.now()}`,
-    senderId: viewer.id,
-    text: body,
-    sentAt: new Date().toISOString(),
-  });
+  await rpc("jv_send_message", { p_response_id: threadId, p_content: text });
 }
 
-/* ============================================================
- * Subscription
- * ============================================================ */
+// Calls onChange when a new message lands in this thread. RLS limits events to participants.
+// Returns an unsubscribe function for useEffect cleanup.
+export function subscribeToJvThread(
+  threadId: string,
+  onChange: () => void,
+): () => void {
+  const channel = supabase
+    .channel(`jv-thread-${threadId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "jv_messages",
+        filter: `response_id=eq.${threadId}`,
+      },
+      () => onChange(),
+    )
+    .subscribe();
 
-export async function getJvSubscription(
-  viewer: JvViewer,
-): Promise<{ status: "active" | "lapsed"; expiresAt: string } | null> {
-  await latency();
-  const sub = JV_SUBSCRIPTIONS[viewer.id];
-  if (!sub) return null;
-  return {
-    status: hasActiveSubscription(viewer.id) ? "active" : "lapsed",
-    expiresAt: sub.expiresAt,
+  return () => {
+    supabase.removeChannel(channel);
   };
 }
 
-export async function subscribeToJv(
-  viewer: JvViewer,
+/* ---------- Checkout ---------- */
+
+export type JvOwner = { ownerType: "agent" | "company"; ownerId: string };
+
+// Returns the Paystack checkout URL. The server checks eligibility and billing rights.
+export async function startJvCheckout(
+  owner: JvOwner,
   planId: JvPlanId,
-): Promise<{ expiresAt: string }> {
-  await latency();
-  if (viewer.role !== "agent" && viewer.role !== "company") {
-    throw new JvApiError(
-      403,
-      "Only agents and companies can subscribe to JV requests.",
-    );
-  }
-  const plan = JV_PLANS.find((p) => p.id === planId);
-  if (!plan) throw new JvApiError(400, "Choose a valid plan.");
-
-  // Renewing while active extends from the current expiry, so no paid days are lost.
-  const current = JV_SUBSCRIPTIONS[viewer.id];
-  const startFrom =
-    current && hasActiveSubscription(viewer.id)
-      ? new Date(current.expiresAt).getTime()
-      : Date.now();
-  const expiresAt = new Date(
-    startFrom + plan.durationDays * DAY_MS,
-  ).toISOString();
-
-  JV_SUBSCRIPTIONS[viewer.id] = { status: "active", expiresAt };
-  return { expiresAt };
+): Promise<string> {
+  const res = await invokeFunction<{ url: string }>("jv-paystack-start", {
+    ownerType: owner.ownerType,
+    ownerId: owner.ownerId,
+    planId,
+  });
+  return res.url;
 }
 
-function nextEditAtFor(r: JvRequestRecord): string | null {
-  return r.updatedAt
-    ? new Date(new Date(r.updatedAt).getTime() + EDIT_COOLDOWN_MS).toISOString()
-    : null;
+// Confirms a payment with Paystack and activates access if the webhook hasn't already.
+// Returns "activated", "already_paid", "pending", or a failure code.
+export async function verifyJvPurchase(reference: string): Promise<string> {
+  const res = await invokeFunction<{ status: string }>(
+    "paystack-verify-subscription",
+    { reference },
+  );
+  return res.status;
 }

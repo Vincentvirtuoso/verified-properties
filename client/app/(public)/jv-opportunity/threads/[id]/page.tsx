@@ -10,7 +10,7 @@ import {
   JvApiError,
   getJvThread,
   sendJvMessage,
-  toJvViewer,
+  toJvViewer,subscribeToJvThread,
   type JvThreadDetail,
 } from "@/lib/jv-api";
 
@@ -56,6 +56,13 @@ export default function JvThreadPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [thread?.messages.length]);
+
+  useEffect(() => {
+    if (!id) return;
+    return subscribeToJvThread(id, () => {
+      load();
+    });
+  }, [id, load]);
 
   const handleSend = async () => {
     if (!viewer || !draft.trim()) return;

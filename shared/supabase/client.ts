@@ -13,3 +13,5 @@ export function createClient() {
 
   return createBrowserClient(url, key, { cookieOptions });
 }
+
+export const supabase = createClient();

@@ -32,6 +32,7 @@ import { ActiveFilterTags } from "./ActiveFilterTags";
 import { PropertiesResults } from "./PropertiesResults";
 import { PropertiesPagination } from "./PropertiesPagination";
 import { PropertiesPageSkeleton } from "./PropertiesPageSkeleton";
+import { rankingTime } from "@affilhomes/shared/supabase";
 
 const PAGE_SIZE = 12;
 
@@ -64,7 +65,7 @@ export function PropertiesPage() {
   } = useProperty(properties);
 
   const [isPending, startTransition] = useTransition();
-  const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [sortBy, setSortBy] = useState<SortOption>("recommended");
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [filters, setFilters] = useState<PropertyFilterState>(DEFAULT_FILTERS);
   const [page, setPage] = useState(1);
@@ -99,6 +100,7 @@ export function PropertiesPage() {
   }, [filters, searchQuery, DEFAULT_FILTERS]);
 
   const { sortedProperties } = useMemo(() => {
+    const now = Date.now();
     const filtered = properties.filter((property) => {
       if (debouncedSearchQuery) {
         const q = debouncedSearchQuery.toLowerCase();
@@ -185,6 +187,15 @@ export function PropertiesPage() {
 
     const sorted = [...filtered].sort((a, b) => {
       switch (sortBy) {
+        case "recommended": {
+          const diff = rankingTime(b, now) - rankingTime(a, now);
+          if (diff !== 0) return diff;
+          const created =
+            (b.createdAt ? new Date(b.createdAt).getTime() : 0) -
+            (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+          if (created !== 0) return created;
+          return b._id.localeCompare(a._id);
+        }
         case "price-low":
           return a.price - b.price;
         case "price-high":

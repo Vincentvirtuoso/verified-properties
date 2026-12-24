@@ -27,7 +27,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import { Skeleton } from "@affilhomes/shared/ui";
-import { SignInPrompt } from "../../../../components/common/SignInPrompt";
+import { SignInPrompt } from "@/components/common/SignInPrompt";
 import { LuPen } from "react-icons/lu";
 import { useConfirm } from "@/contexts/ConfirmDialog";
 

@@ -1,34 +1,50 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { LuCheck } from "react-icons/lu";
+import { LuCheck, LuLock } from "react-icons/lu";
 import { Button } from "@affilhomes/shared/ui/Button";
-import { Centered } from "@affilhomes/shared/ui/Centered";
-import { Skeleton } from "@affilhomes/shared/ui/Skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { JV_PLANS, isJvPlanId, type JvPlanId } from "@/data/jv-plans";
 import {
   JvApiError,
   formatJvDate,
+  formatNaira,
   getJvSubscription,
-  subscribeToJv,
+  startJvCheckout,
   toJvViewer,
+  type JvOwner,
 } from "@/lib/jv-api";
-import { formatNaira } from "@/utils";
-import { SignInPrompt } from "@/components/common/SignInPrompt";
 
 export default function SubscribePage() {
   return (
-    <Suspense fallback={<PageLoading />}>
+    <Suspense fallback={null}>
       <SubscribeContent />
     </Suspense>
   );
 }
 
+// Companies buy for the company. Everyone else buys for themselves.
+function resolveOwner(user: {
+  _id: string;
+  activeRole?: unknown;
+  companyId?: unknown;
+}): JvOwner | null {
+  const role = String(user.activeRole ?? "").toLowerCase();
+  if (role !== "company") return { ownerType: "agent", ownerId: user._id };
+
+  const company = user.companyId;
+  const companyId =
+    typeof company === "string"
+      ? company
+      : (company as { _id?: string } | undefined)?._id;
+  return companyId ? { ownerType: "company", ownerId: companyId } : null;
+}
+
 function SubscribeContent() {
   const params = useSearchParams();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const viewer = useMemo(() => (user ? toJvViewer(user) : null), [user]);
 
   const requestedPlan = params.get("plan");
@@ -36,133 +52,89 @@ function SubscribeContent() {
     isJvPlanId(requestedPlan) ? requestedPlan : "monthly",
   );
   const [current, setCurrent] = useState<{
-    status: "active" | "lapsed";
+    status: "active";
     expiresAt: string;
   } | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [checkError, setCheckError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [subscribedUntil, setSubscribedUntil] = useState<string | null>(null);
-
-  const loadSubscription = useCallback(async () => {
-    if (!viewer || viewer.role === "viewer") {
-      setChecking(false);
-      return;
-    }
-    setChecking(true);
-    setCheckError(null);
-    try {
-      const next = await getJvSubscription(viewer);
-      setCurrent(next);
-    } catch (err) {
-      setCheckError(
-        err instanceof JvApiError
-          ? err.message
-          : "We couldn't check your subscription. Please try again.",
-      );
-    } finally {
-      setChecking(false);
-    }
-  }, [viewer]);
 
   useEffect(() => {
-    if (authLoading || !viewer) return;
-    loadSubscription();
-  }, [authLoading, viewer, loadSubscription]);
+    if (!viewer || viewer.role === "viewer") return;
+    getJvSubscription(viewer)
+      .then(setCurrent)
+      .catch(() => setCurrent(null));
+  }, [viewer]);
 
-  const handleSubscribe = async () => {
-    if (!viewer || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const { expiresAt } = await subscribeToJv(viewer, planId);
-      setSubscribedUntil(expiresAt);
-      setCurrent({ status: "active", expiresAt });
-    } catch (err) {
-      setError(
-        err instanceof JvApiError
-          ? err.message
-          : "Something went wrong. Please try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
+  if (isLoading) return null;
 
-  if (authLoading) return <PageLoading />;
-
-  if (!isAuthenticated || !viewer) {
+  if (!isAuthenticated || !user || !viewer) {
     return (
-      <SignInPrompt
-        title="Sign in to subscribe"
-        description="JV subscriptions are for registered agents and companies."
-        callbackUrl="/subscribe"
-      />
+      <main className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center">
+        <LuLock className="w-10 h-10 mb-4 text-primary" />
+        <p className="text-subtle mb-6">Sign in to subscribe.</p>
+        <Button asChild>
+          <Link href="/login">Sign in</Link>
+        </Button>
+      </main>
     );
   }
 
   if (viewer.role === "viewer") {
     return (
-      <Centered>
-        <h1 className="mb-2 text-2xl font-bold text-foreground">
+      <main className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center">
+        <h1 className="text-2xl font-bold text-foreground mb-2">
           Subscriptions are for agents and companies
         </h1>
-        <p className="mb-6 text-subtle">
+        <p className="text-subtle mb-6">
           You can still post a partnership request and follow its responses.
         </p>
-        <Button href="/jv-opportunity/new">Post a request</Button>
-      </Centered>
-    );
-  }
-
-  if (checking) return <PageLoading />;
-
-  if (checkError) {
-    return (
-      <Centered>
-        <h1 className="mb-2 text-2xl font-bold text-foreground">
-          We couldn&apos;t load your subscription
-        </h1>
-        <p className="mb-6 text-subtle">{checkError}</p>
-        <Button onClick={loadSubscription} isLoading={checking}>
-          Try again
+        <Button asChild variant="outline">
+          <Link href="/jv-opportunity/new">Post a request</Link>
         </Button>
-      </Centered>
+      </main>
     );
   }
 
-  if (subscribedUntil) {
-    return (
-      <Centered>
-        <LuCheck className="mx-auto mb-4 h-12 w-12 text-primary" aria-hidden />
-        <h1 className="mb-2 text-2xl font-bold text-foreground">
-          You&apos;re subscribed
-        </h1>
-        <p className="mb-6 text-subtle">
-          Access runs until {formatJvDate(subscribedUntil)}.
-        </p>
-        <Button href="/jv-opportunity">Browse JV requests</Button>
-      </Centered>
-    );
-  }
+  const plan = JV_PLANS.find((p) => p.id === planId)!;
 
-  const plan = JV_PLANS.find((p) => p.id === planId) ?? JV_PLANS[0];
+  const handleCheckout = async () => {
+    const owner = resolveOwner(user);
+    if (!owner) {
+      setError(
+        "We couldn't find your company. Refresh the page and try again.",
+      );
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const url = await startJvCheckout(owner, planId);
+      // Stay busy while the browser leaves for Paystack.
+      window.location.assign(url);
+    } catch (err) {
+      setError(
+        err instanceof JvApiError
+          ? err.message
+          : "Could not start checkout. Try again.",
+      );
+      setBusy(false);
+    }
+  };
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-12">
-      <header className="mb-10 text-center">
-        <h1 className="text-3xl font-bold text-foreground md:text-4xl">
+    <main className="max-w-5xl mx-auto px-4 py-12">
+      <header className="text-center mb-10">
+        <h1 className="text-3xl md:text-4xl font-bold text-foreground">
           JV Request Access
         </h1>
-        <p className="mx-auto mt-3 max-w-2xl text-subtle">
+        <p className="text-subtle mt-3 max-w-2xl mx-auto">
           Subscribe to browse open partnership requests and respond to posters.
-          Posters&apos; details stay hidden until they accept your response.
+          Posters' details stay hidden until they accept your response.
         </p>
-        {current?.status === "active" && (
+        {current && (
           <p className="mt-4 text-sm text-primary">
             Your access is active until {formatJvDate(current.expiresAt)}.
-            Subscribing again extends it.
+            Buying again extends it.
           </p>
         )}
       </header>
@@ -170,27 +142,20 @@ function SubscribeContent() {
       <div className="grid gap-6 md:grid-cols-3">
         {JV_PLANS.map((p) => {
           const isSelected = p.id === planId;
-          const durationLabel =
-            p.durationDays === 7
-              ? "week"
-              : p.durationDays === 30
-                ? "month"
-                : "year";
           return (
             <button
               key={p.id}
               type="button"
               onClick={() => setPlanId(p.id)}
               aria-pressed={isSelected}
-              aria-label={`${p.name}, ${formatNaira(p.priceNaira)} per ${durationLabel}${p.popular ? ", most popular" : ""}`}
-              className={`relative flex flex-col rounded-2xl border-2 bg-card p-6 text-left transition-all duration-300 ${
+              className={`relative text-left flex flex-col p-6 bg-card rounded-2xl border-2 transition-all duration-300 ${
                 isSelected
                   ? "border-primary shadow-xl"
                   : "border-border hover:border-primary/50"
               }`}
             >
               {p.popular && (
-                <span className="absolute -translate-y-1/2 right-6 top-0 rounded-full bg-primary px-3 py-1 text-xs font-bold text-white">
+                <span className="absolute top-0 right-6 -translate-y-1/2 bg-primary text-xs font-bold px-3 py-1 rounded-full text-white">
                   Most popular
                 </span>
               )}
@@ -199,18 +164,22 @@ function SubscribeContent() {
                 <span className="text-3xl font-extrabold text-foreground">
                   {formatNaira(p.priceNaira)}
                 </span>
-                <span className="ml-1 text-subtle">/ {durationLabel}</span>
+                <span className="text-subtle ml-1">
+                  /{" "}
+                  {p.durationDays === 7
+                    ? "week"
+                    : p.durationDays === 30
+                      ? "month"
+                      : "year"}
+                </span>
               </p>
-              <ul className="mt-5 grow space-y-2.5">
+              <ul className="mt-5 space-y-2.5 grow">
                 {p.features.map((f) => (
                   <li
                     key={f}
                     className="flex items-start gap-2.5 text-sm text-subtle"
                   >
-                    <LuCheck
-                      className="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                      aria-hidden
-                    />
+                    <LuCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                     <span>{f}</span>
                   </li>
                 ))}
@@ -220,62 +189,23 @@ function SubscribeContent() {
         })}
       </div>
 
-      <div className="mt-10 flex flex-col items-stretch justify-between gap-4 rounded-xl border border-border bg-card p-6 sm:flex-row sm:items-center">
+      <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-4 bg-card border border-border rounded-xl p-6">
         <div>
           <p className="text-sm text-muted">Selected plan</p>
           <p className="text-lg font-semibold text-foreground">
             {plan.name} · {formatNaira(plan.priceNaira)}
           </p>
+          <p className="text-xs text-muted mt-1">
+            You'll pay securely on Paystack. This is a one-time payment, not a
+            recurring charge.
+          </p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <Button
-            onClick={handleSubscribe}
-            isLoading={busy}
-            loadingText="Processing…"
-            disabled={busy}
-          >
-            Subscribe to {plan.name}
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <Button onClick={handleCheckout} disabled={busy}>
+            {busy ? "Redirecting to Paystack…" : `Pay for ${plan.name}`}
           </Button>
         </div>
-      </div>
-    </main>
-  );
-}
-
-function PageLoading() {
-  return (
-    <main
-      className="mx-auto max-w-5xl px-4 py-12"
-      role="status"
-      aria-live="polite"
-    >
-      <span className="sr-only">Loading subscription options…</span>
-      <div className="mb-10 flex flex-col items-center gap-3">
-        <Skeleton className="h-9 w-64" />
-        <Skeleton className="h-4 w-full max-w-2xl" />
-        <Skeleton className="h-4 w-48" />
-      </div>
-      <div className="grid gap-6 md:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="rounded-2xl border border-border bg-card p-6">
-            <Skeleton className="mb-3 h-6 w-24" />
-            <Skeleton className="mb-5 h-9 w-32" />
-            <div className="space-y-2">
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-5/6" />
-              <Skeleton className="h-3 w-4/6" />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-10 rounded-xl border border-border bg-card p-6">
-        <Skeleton className="mb-3 h-4 w-24" />
-        <Skeleton className="h-5 w-48" />
       </div>
     </main>
   );

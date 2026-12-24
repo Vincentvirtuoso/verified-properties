@@ -28,6 +28,8 @@ import {
   LuRocket,
 } from "react-icons/lu";
 import { Alert } from "@affilhomes/shared/ui/Alert";
+import { boostDaysLeft, formatBoostEnd, isBoosted } from "@/utils/helpers";
+import { FiZap } from "react-icons/fi";
 
 export type StateKey =
   | "live"
@@ -144,6 +146,8 @@ export function MyListingsCard({
       p.status === "inactive" ||
       p.status === "active") &&
     review !== "pending";
+  const boosted = isOwner && isBoosted(p);
+  const canBoost = isOwner && p.status === "active" && !!onBoost;
   const needsAttention = bucket === "attention";
 
   return (
@@ -173,12 +177,41 @@ export function MyListingsCard({
             )}
           </p>
         </div>
-        <span
-          className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${BADGE_STYLE[bucket]}`}
-        >
-          {getBadgeLabel(p)}
-        </span>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <span
+            className={`rounded-full px-2.5 py-1 text-xs font-medium ${BADGE_STYLE[bucket]}`}
+          >
+            {getBadgeLabel(p)}
+          </span>
+          {boosted && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+              <FiZap className="h-3 w-3" />
+              Boosted
+            </span>
+          )}
+        </div>
       </div>
+
+      {boosted && p.boostEndsAt && (
+        <div className="flex items-start gap-3 rounded-xl bg-primary/5 p-3 text-sm">
+          <FiZap className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-medium text-foreground">
+              Boosted until {formatBoostEnd(p.boostEndsAt)}
+              <span className="font-normal text-muted">
+                {" "}
+                · {boostDaysLeft(p.boostEndsAt)}{" "}
+                {boostDaysLeft(p.boostEndsAt) === 1 ? "day" : "days"} left
+              </span>
+            </p>
+            <p className="text-xs text-muted">
+              A boost gives your listing a head start in the listings. It
+              doesn&apos;t guarantee the first position, since newer listings
+              can still appear above it.
+            </p>
+          </div>
+        </div>
+      )}
 
       {p.image && (
         <ListingThumb
@@ -260,14 +293,14 @@ export function MyListingsCard({
         </div>
       )}
 
-      {isOwner && p.status === "active" && onBoost && (
+      {canBoost && (
         <Button
           size="sm"
           variant="outline"
           onClick={onBoost}
           leftIcon={<LuRocket className="h-4 w-4" />}
         >
-          Boost
+          {boosted ? "Extend boost" : "Boost"}
         </Button>
       )}
 

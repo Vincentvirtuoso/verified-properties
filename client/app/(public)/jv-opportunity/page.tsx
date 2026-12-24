@@ -22,6 +22,7 @@ import {
 import { SignInPrompt } from "@/components/common/SignInPrompt";
 import { Centered } from "@affilhomes/shared/ui/Centered";
 import { VerifiedBadge } from "@affilhomes/shared/ui";
+import Link from "next/link";
 
 const MIN_MESSAGE = 20;
 const MAX_MESSAGE = 1000;
@@ -153,36 +154,41 @@ export default function JvOpportunityPage() {
 
   if (!access.canBrowse) {
     const isViewer = access.reason === "role_not_eligible";
+    const needsVerification = access.reason === "not_eligible";
+
     return (
       <Centered>
-        <LuLock className="mx-auto mb-4 h-10 w-10 text-primary" aria-hidden />
-        <h1 className="mb-2 text-2xl font-bold text-foreground">
+        <LuLock className="w-10 h-10 mx-auto mb-4 text-primary" />
+        <h1 className="text-2xl font-bold text-foreground mb-2">
           {isViewer
             ? "JV requests are for agents and companies"
-            : "Subscribe to see JV requests"}
+            : needsVerification
+              ? "Verify your account first"
+              : "Subscribe to see JV requests"}
         </h1>
-        <p className="mb-6 text-subtle">
+        <p className="text-subtle mb-6">
           {isViewer
             ? "You can still post a partnership request and follow its responses."
-            : "An active subscription lets you browse open requests and respond to posters."}
+            : needsVerification
+              ? "Verify your email and identity to browse and respond to JV requests."
+              : "An active subscription lets you browse open requests and respond to posters."}
         </p>
-        <div className="flex flex-col justify-center gap-3 sm:flex-row">
-          {!isViewer && (
-            <Button href="/subscribe" fullWidth>
-              View plans
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          {!isViewer && !needsVerification && (
+            <Button asChild>
+              <Link href="/subscribe">View plans</Link>
             </Button>
           )}
-          <Button href="/jv-opportunity/new" variant="outline" fullWidth>
-            Post a request
+          <Button asChild variant="outline">
+            <Link href="/jv-opportunity/new">Post a request</Link>
           </Button>
-          <Button href="/jv-opportunity/mine" variant="outline" fullWidth>
-            My requests
+          <Button asChild variant="outline">
+            <Link href="/jv-opportunity/mine">My requests</Link>
           </Button>
         </div>
       </Centered>
     );
   }
-
   return (
     <main className="mx-auto max-w-5xl px-4 py-12">
       <header className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">

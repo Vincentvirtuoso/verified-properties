@@ -5,18 +5,11 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { FaBed, FaBath, FaExpand, FaFire } from "react-icons/fa";
-import { FiClock, FiTag, FiTrendingDown } from "react-icons/fi";
+import { FiClock } from "react-icons/fi";
 import { RiHeartLine, RiHeartFill } from "react-icons/ri";
-import {
-  LuBuilding2,
-  LuFileText,
-  LuImage,
-  LuMapPin,
-  LuUserRound,
-  LuVideo,
-} from "react-icons/lu";
+import { LuFileText, LuImage, LuMapPin, LuVideo } from "react-icons/lu";
 
-import { Badge, VerifiedBadge } from "@affilhomes/shared/ui";
+import { VerifiedBadge } from "@affilhomes/shared/ui";
 import {
   agentSubRoleLabels,
   PopulatedUser,
@@ -239,7 +232,7 @@ export function PropertyCard(listing: PopulatedProperty) {
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          <p className="text-xl font-bold tracking-tight text-foreground sm:text-xl">
             {formatPrice(discountedPrice)}
           </p>
 

@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { paystackGet } from "../_shared/paystack.ts";
 import { startSubscription } from "../_shared/subscriptions.ts";
 import { activateBoost } from "../_shared/boosts.ts";
+import { activateJvPurchase } from "../_shared/jv.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -61,6 +62,14 @@ async function handle(req: Request): Promise<Response> {
       return json({ error: "Not your payment." }, 403);
     }
     const result = await activateBoost(charge);
+    return json({ status: result });
+  }
+
+  if (charge.metadata?.purpose === "jv_access") {
+    if (charge.metadata.paid_by !== user.id) {
+      return json({ error: "Not your payment." }, 403);
+    }
+    const result = await activateJvPurchase(charge);
     return json({ status: result });
   }
 

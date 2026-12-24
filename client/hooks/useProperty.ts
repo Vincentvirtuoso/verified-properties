@@ -12,7 +12,7 @@ import {
 
 export type FilterType = "all" | "deals" | ListingPurpose;
 
-export type SortOption = "newest" | "price-low" | "price-high";
+export type SortOption = "newest" | "price-low" | "price-high"|"recommended";
 export const FILTER_OPTIONS: { value: FilterType; label: string }[] = [
   { value: "all", label: "All Properties" },
   { value: "sale", label: "For Sale" },
@@ -25,6 +25,7 @@ export function useProperty(properties: PopulatedProperty[] = []) {
     { value: "newest", label: "Newest First" },
     { value: "price-low", label: "Price: Low to High" },
     { value: "price-high", label: "Price: High to Low" },
+    { value: "recommended", label: "Recommended" },
   ];
 
   const computed = useMemo(() => {
