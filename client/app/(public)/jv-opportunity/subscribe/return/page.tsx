@@ -127,7 +127,7 @@ function ReturnContent() {
               <p className="text-xs text-muted mb-6">Reference: {reference}</p>
             )}
             <Button asChild variant="outline">
-              <Link href="/subscribe">Back to plans</Link>
+              <Link href="/jv-opportunity/subscribe">Back to plans</Link>
             </Button>
           </>
         )}

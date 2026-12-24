@@ -257,8 +257,8 @@ export function JvRequestForm({
       )}
 
       <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" asChild>
-          <Link href={cancelHref}>Cancel</Link>
+        <Button variant="outline" href={cancelHref}>
+          Cancel
         </Button>
         <Button
           type="submit"

@@ -175,15 +175,15 @@ export default function JvOpportunityPage() {
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           {!isViewer && !needsVerification && (
-            <Button asChild>
-              <Link href="/subscribe">View plans</Link>
+            <Button href="/jv-opportunity/subscribe" fullWidth>
+              View plans
             </Button>
           )}
-          <Button asChild variant="outline">
-            <Link href="/jv-opportunity/new">Post a request</Link>
+          <Button href="/jv-opportunity/new" variant="outline" fullWidth>
+            Post a request
           </Button>
-          <Button asChild variant="outline">
-            <Link href="/jv-opportunity/mine">My requests</Link>
+          <Button href="/jv-opportunity/mine" variant="outline" fullWidth>
+            My requests
           </Button>
         </div>
       </Centered>
@@ -206,7 +206,7 @@ export default function JvOpportunityPage() {
 
       {requests.length === 0 && (
         <div className="rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted/10">
             <LuInbox className="h-6 w-6 text-muted-foreground" aria-hidden />
           </div>
           <h2 className="mb-1 text-lg font-semibold text-foreground">

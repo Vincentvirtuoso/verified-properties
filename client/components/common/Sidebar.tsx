@@ -110,7 +110,7 @@ function getRoleLinks(
 
   const commonTrailing: SidebarLink[] = [
     {
-      href: "/subscribe",
+      href: "/jv-opportunity/subscribe",
       label: "Get JV Access",
       icon: <LuCreditCard />,
       category: "More",

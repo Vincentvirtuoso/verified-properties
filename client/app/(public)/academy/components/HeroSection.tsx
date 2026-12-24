@@ -32,18 +32,14 @@ export default function HeroSection() {
           transition={{ delay: 0.4, duration: 0.6 }}
           className="mt-8 flex flex-wrap gap-4 justify-center"
         >
-          <Link href="/academy/courses">
-            <Button size="lg" asChild>
-              <LuBookOpen className="mr-2 h-5 w-5" />
-              Browse Courses
-            </Button>
-          </Link>
-          <Link href="#podcasts">
-            <Button size="lg" variant="outline" asChild>
-              <LuHeadphones className="mr-2 h-5 w-5" />
-              Listen to Podcasts
-            </Button>
-          </Link>
+          <Button size="lg" href="/academy/courses">
+            <LuBookOpen className="mr-2 h-5 w-5" />
+            Browse Courses
+          </Button>
+          <Button size="lg" variant="outline" href="#podcasts">
+            <LuHeadphones className="mr-2 h-5 w-5" />
+            Listen to Podcasts
+          </Button>
         </motion.div>
       </div>
       <div className="absolute top-0 left-1/2 -translate-x-1/2 -z-10 w-200 h-200 bg-primary/20 rounded-full blur-3xl opacity-30" />

@@ -137,7 +137,7 @@ export default function JvOpportunityPage() {
                 </ul>
 
                 <Button variant={isActive ? "primary" : "outline"}>
-                  <Link href={`/subscribe?plan=${plan.period}`}>
+                  <Link href={`/jv-opportunity/subscribe?plan=${plan.period}`}>
                     Subscribe {plan.name}
                   </Link>
                 </Button>

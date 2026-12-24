@@ -289,11 +289,9 @@ export default function WelcomePage() {
         )}
 
         <div className="mt-10 flex justify-center">
-          <Button asChild size="lg">
-            <Link href="/dashboard">
-              Go to Dashboard
-              <BsArrowRight className="ml-2 inline-flex" />
-            </Link>
+          <Button size="lg" href="/dashboard">
+            Go to Dashboard
+            <BsArrowRight className="ml-2 inline-flex" />
           </Button>
         </div>
       </div>
