@@ -151,7 +151,7 @@ export function JvRequestForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
-      <div className="flex gap-3 rounded-xl border border-border bg-muted/30 p-4">
+      <div className="flex gap-3 rounded-xl border border-border bg-muted/10 p-4">
         <FiEyeOff className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
         <p className="text-sm text-muted">
           Your name and contact details stay hidden from subscribers until you

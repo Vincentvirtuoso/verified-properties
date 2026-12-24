@@ -1,24 +1,142 @@
-import { cn } from "../utils";
 import Link from "next/link";
-import { ButtonHTMLAttributes, forwardRef, ReactNode, RefObject } from "react";
+import { Slot } from "@radix-ui/react-slot";
+import { ButtonHTMLAttributes, forwardRef, ReactNode } from "react";
 import { LuArrowRight } from "react-icons/lu";
+import { cn } from "../utils";
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger";
-  size?: "xs" | "sm" | "md" | "lg" | "xl" | "icon";
+type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger";
+type Size = "xs" | "sm" | "md" | "lg" | "xl" | "icon";
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant;
+  size?: Size;
   isLoading?: boolean;
   loadingText?: string;
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   fullWidth?: boolean;
+  /** Render the child element instead of a button, merging props and classes into it. */
   asChild?: boolean;
+  /** Render as a Next.js Link. */
   href?: string;
   showArrow?: boolean;
   disableFocus?: boolean;
 }
 
+const base =
+  "group inline-flex select-none items-center justify-center rounded-xl font-medium " +
+  "transition-[background-color,box-shadow,transform,opacity] duration-200 " +
+  "cursor-pointer active:scale-95 " +
+  "disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
+
+const variantStyles: Record<Variant, string> = {
+  primary:
+    "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow",
+  secondary: "bg-neutral-600 text-secondary-foreground hover:bg-neutral-600/80",
+  outline:
+    "border border-border bg-background text-foreground hover:bg-muted/20",
+  ghost: "text-foreground hover:bg-muted/20",
+  danger:
+    "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+};
+
+const sizeStyles: Record<Size, string> = {
+  xs: "gap-1.5 px-3 py-1.5 text-xs",
+  sm: "gap-2 px-4 py-2 text-sm",
+  md: "gap-2 px-6 py-2.5 text-base",
+  lg: "gap-2.5 px-8 py-3 text-lg",
+  xl: "gap-3 px-10 py-4 text-xl",
+  icon: "aspect-square p-2.5",
+};
+
+const focusStyles: Record<Variant, string> = {
+  primary:
+    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0",
+  secondary:
+    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0",
+  outline:
+    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0",
+  ghost:
+    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0",
+  danger:
+    "focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-0",
+};
+
+function Spinner() {
+  return (
+    <svg
+      className="h-4 w-4 animate-spin"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle
+        className="opacity-25"
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="4"
+      />
+      <path
+        className="opacity-75"
+        fill="currentColor"
+        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+      />
+    </svg>
+  );
+}
+
+interface ContentProps extends Pick<
+  ButtonProps,
+  | "isLoading"
+  | "loadingText"
+  | "leftIcon"
+  | "rightIcon"
+  | "showArrow"
+  | "children"
+> {}
+
+function ButtonContent({
+  isLoading,
+  loadingText,
+  leftIcon,
+  rightIcon,
+  showArrow,
+  children,
+}: ContentProps) {
+  return (
+    <>
+      {isLoading ? (
+        <Spinner />
+      ) : leftIcon ? (
+        <span className="inline-flex shrink-0" aria-hidden="true">
+          {leftIcon}
+        </span>
+      ) : null}
+
+      {isLoading && loadingText ? loadingText : children}
+
+      {!isLoading && rightIcon ? (
+        <span className="inline-flex shrink-0" aria-hidden="true">
+          {rightIcon}
+        </span>
+      ) : null}
+
+      {!isLoading && showArrow ? (
+        <span
+          className="inline-flex shrink-0 transition-transform duration-300 group-hover:translate-x-0.5"
+          aria-hidden="true"
+        >
+          <LuArrowRight />
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  (
+  function Button(
     {
       variant = "primary",
       size = "md",
@@ -27,117 +145,76 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       leftIcon,
       rightIcon,
       fullWidth = false,
+      asChild = false,
+      href,
+      showArrow = false,
+      disableFocus = false,
       className,
       children,
       disabled,
-      asChild = false,
-      href,
-      showArrow,
-      disableFocus = false,
+      type = "button",
       ...props
     },
     ref,
-  ) => {
-    const baseStyles = cn(
-      "inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 group cursor-pointer",
-      !disableFocus && "focus:outline-none focus:ring-offset-0 focus:ring-2",
-      !disableFocus &&
-        (variant === "danger"
-          ? "focus:ring-destructive/40"
-          : "focus:ring-ring"),
-      "disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100",
-      "active:scale-95",
-      {
-        "w-full": fullWidth,
+  ) {
+    const isDisabled = disabled || isLoading;
 
-        "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm hover:shadow":
-          variant === "primary",
-        "bg-neutral-600 text-secondary-foreground hover:bg-neutral-600/60":
-          variant === "secondary",
-        "border border-border hover:bg-muted/20 text-foreground bg-background":
-          variant === "outline",
-        "hover:bg-muted/20 text-foreground": variant === "ghost",
-        "bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm":
-          variant === "danger",
-        "px-3 py-1.5 text-xs gap-1.5": size === "xs",
-        "px-4 py-2 text-sm gap-2": size === "sm",
-        "px-6 py-2.5 text-base gap-2": size === "md",
-        "px-8 py-3 text-lg gap-2.5": size === "lg",
-        "px-10 py-4 text-xl gap-3": size === "xl",
-        "p-2.5 aspect-square": size === "icon",
-      },
+    const classes = cn(
+      base,
+      variantStyles[variant],
+      sizeStyles[size],
+      !disableFocus && focusStyles[variant],
+      fullWidth && "w-full",
       className,
+    );
+
+    const content = (
+      <ButtonContent
+        isLoading={isLoading}
+        loadingText={loadingText}
+        leftIcon={leftIcon}
+        rightIcon={rightIcon}
+        showArrow={showArrow}
+      >
+        {children}
+      </ButtonContent>
     );
 
     if (asChild) {
       return (
-        <span
-          className={baseStyles}
-          ref={ref as RefObject<HTMLElement>}
+        <Slot
+          ref={ref}
+          className={classes}
+          aria-busy={isLoading || undefined}
+          aria-disabled={isDisabled || undefined}
           {...props}
         >
           {children}
-        </span>
+        </Slot>
       );
     }
 
     if (href) {
-      return (
-        <Link href={href}>
-          <button
-            ref={ref}
-            className={baseStyles}
-            disabled={disabled || isLoading}
-            aria-busy={isLoading}
-            aria-disabled={disabled || isLoading}
-            {...props}
+      // Links can't be disabled, so render a non-interactive span instead.
+      if (isDisabled) {
+        return (
+          <span
+            className={cn(classes, "pointer-events-none")}
+            aria-disabled="true"
           >
-            {isLoading && (
-              <svg
-                className="animate-spin h-4 w-4"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                />
-              </svg>
-            )}
+            {content}
+          </span>
+        );
+      }
 
-            {!isLoading && leftIcon && (
-              <span className="inline-flex shrink-0" aria-hidden="true">
-                {leftIcon}
-              </span>
-            )}
-
-            {isLoading && loadingText ? loadingText : children}
-
-            {!isLoading && rightIcon && (
-              <span className="inline-flex shrink-0" aria-hidden="true">
-                {rightIcon}
-              </span>
-            )}
-            {!isLoading && showArrow && (
-              <span
-                className="inline-flex shrink-0 group-hover:translate-x-0.5 duration-300"
-                aria-hidden="true"
-              >
-                <LuArrowRight />
-              </span>
-            )}
-          </button>
+      return (
+        <Link
+          href={href}
+          className={classes}
+          aria-busy={isLoading || undefined}
+          {...(props as object)}
+        >
+          {content}
         </Link>
       );
     }
@@ -145,49 +222,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
-        className={baseStyles}
-        disabled={disabled || isLoading}
-        aria-busy={isLoading}
-        aria-disabled={disabled || isLoading}
+        type={type}
+        className={classes}
+        disabled={isDisabled}
+        aria-busy={isLoading || undefined}
         {...props}
       >
-        {isLoading && (
-          <svg
-            className="animate-spin h-4 w-4"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-            />
-          </svg>
-        )}
-
-        {!isLoading && leftIcon && (
-          <span className="inline-flex shrink-0" aria-hidden="true">
-            {leftIcon}
-          </span>
-        )}
-
-        {isLoading && loadingText ? loadingText : children}
-
-        {!isLoading && rightIcon && (
-          <span className="inline-flex shrink-0" aria-hidden="true">
-            {rightIcon}
-          </span>
-        )}
+        {content}
       </button>
     );
   },
@@ -195,22 +236,30 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
 Button.displayName = "Button";
 
-export const IconButton = forwardRef<
-  HTMLButtonElement,
-  Omit<ButtonProps, "children"> & { icon: ReactNode; label: string }
->(({ icon, label, variant = "ghost", size = "icon", ...props }, ref) => {
-  return (
-    <Button
-      ref={ref}
-      variant={variant}
-      size={size}
-      aria-label={label}
-      title={label}
-      {...props}
-    >
-      {icon}
-    </Button>
-  );
-});
+export interface IconButtonProps extends Omit<
+  ButtonProps,
+  "children" | "size"
+> {
+  icon: ReactNode;
+  /** Required: icon-only buttons need an accessible name. */
+  label: string;
+}
+
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
+  function IconButton({ icon, label, variant = "ghost", ...props }, ref) {
+    return (
+      <Button
+        ref={ref}
+        variant={variant}
+        size="icon"
+        aria-label={label}
+        title={label}
+        {...props}
+      >
+        {icon}
+      </Button>
+    );
+  },
+);
 
 IconButton.displayName = "IconButton";

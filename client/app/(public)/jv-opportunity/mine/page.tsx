@@ -460,7 +460,7 @@ function RequestsSkeleton() {
 function EmptyState() {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center">
-      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted/30">
+      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted/10">
         <FiInbox className="h-6 w-6 text-muted" aria-hidden />
       </div>
       <h2 className="mb-1 text-lg font-semibold text-foreground">
