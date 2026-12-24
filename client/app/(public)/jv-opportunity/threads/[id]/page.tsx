@@ -1,18 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { LuArrowLeft, LuLock } from "react-icons/lu";
-import { Button } from "@affilhomes/shared/ui/Button";
+import { LuArrowLeft, LuLock, LuMail, LuPhone } from "react-icons/lu";
+import { Badge, Button } from "@affilhomes/shared/ui";
+import { Alert } from "@affilhomes/shared/ui/Alert";
+import { Skeleton } from "@affilhomes/shared/ui/Skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   JvApiError,
   getJvThread,
   sendJvMessage,
-  toJvViewer,subscribeToJvThread,
+  subscribeToJvThread,
+  toJvViewer,
   type JvThreadDetail,
 } from "@/lib/jv-api";
+import { ChatComposer } from "@/components/chat/ChatComposer";
+import { ChatTimeline } from "@/components/chat/ChatTimeline";
 
 const READ_ONLY_TEXT: Record<
   NonNullable<JvThreadDetail["readOnlyReason"]>,
@@ -21,19 +25,42 @@ const READ_ONLY_TEXT: Record<
   request_closed:
     "This request has been closed, so the conversation is read-only.",
   inactive:
-    "No messages for 90 days, so the conversation is read-only. Messages from either party will reopen it only if the request is still open.",
+    "No messages for 90 days, so the conversation is read-only. It reopens only if the request is still open.",
 };
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+function ThreadSkeleton() {
+  return (
+    <main
+      className="mx-auto max-w-3xl px-4 py-8"
+      aria-busy="true"
+      aria-label="Loading conversation"
+    >
+      <Skeleton className="mb-6 h-14 w-full rounded-xl" />
+      <div className="space-y-4">
+        <Skeleton className="h-12 w-2/5 rounded-2xl" />
+        <Skeleton className="ml-auto h-12 w-1/3 rounded-2xl" />
+        <Skeleton className="h-16 w-1/2 rounded-2xl" />
+      </div>
+    </main>
+  );
+}
 
 export default function JvThreadPage() {
   const { id } = useParams<{ id: string }>();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const viewer = useMemo(() => (user ? toJvViewer(user) : null), [user]);
 
   const [thread, setThread] = useState<JvThreadDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     if (!viewer) return;
@@ -50,147 +77,136 @@ export default function JvThreadPage() {
   }, [viewer, id]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [thread?.messages.length]);
-
+  // Live updates, with a polling fallback in case the subscription drops.
   useEffect(() => {
     if (!id) return;
-    return subscribeToJvThread(id, () => {
-      load();
-    });
+    const unsubscribe = subscribeToJvThread(id, () => void load());
+    const timer = window.setInterval(() => void load(), 15_000);
+    return () => {
+      unsubscribe?.();
+      window.clearInterval(timer);
+    };
   }, [id, load]);
 
-  const handleSend = async () => {
-    if (!viewer || !draft.trim()) return;
-    setSending(true);
+  const handleSend = async (text: string): Promise<boolean> => {
+    const body = text.trim();
+    if (!viewer || !body || thread?.readOnly) return false;
     setError(null);
     try {
-      await sendJvMessage(viewer, id, draft);
-      setDraft("");
+      await sendJvMessage(viewer, id, body);
       await load();
+      return true;
     } catch (err) {
       setError(
         err instanceof JvApiError
           ? err.message
           : "Message not sent. Try again.",
       );
-    } finally {
-      setSending(false);
+      return false;
     }
   };
+
+  if (isLoading) return <ThreadSkeleton />;
 
   if (!isAuthenticated || !viewer) {
     return (
       <main className="py-24 text-center">
-        <LuLock className="w-10 h-10 mx-auto mb-4 text-primary" />
-        <p className="text-subtle mb-6">Sign in to view this conversation.</p>
+        <LuLock className="mx-auto mb-4 h-10 w-10 text-primary" />
+        <p className="mb-6 text-subtle">Sign in to view this conversation.</p>
         <Button asChild>
-          <Link href="/login">Sign in</Link>
+          <a href="/login">Sign in</a>
         </Button>
       </main>
     );
   }
 
   if (!thread) {
-    return (
-      <main className="py-24 text-center text-subtle">
-        {error ?? "Loading conversation…"}
+    return error ? (
+      <main className="mx-auto max-w-3xl px-4 py-12">
+        <Alert variant="destructive">{error}</Alert>
       </main>
+    ) : (
+      <ThreadSkeleton />
     );
   }
 
-  return (
-    <main className="max-w-3xl mx-auto px-4 py-8 flex flex-col min-h-[80vh]">
-      <Link
-        href="/jv-opportunity/threads"
-        className="inline-flex items-center gap-2 text-sm text-primary mb-6"
-      >
-        <LuArrowLeft /> All threads
-      </Link>
+  const { counterpart } = thread;
 
-      <header className="bg-card border border-border rounded-xl p-5 mb-6">
-        <h1 className="text-xl font-bold text-foreground">
-          {thread.requestTitle}
-        </h1>
-        <p className="text-sm text-subtle mt-1">
-          {thread.counterpart.name} · {thread.counterpart.phone} ·{" "}
-          {thread.counterpart.email}
-        </p>
+  return (
+    <div className="flex min-h-[80vh] flex-col">
+      <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
+        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            href="/jv-opportunity/threads"
+            aria-label="All threads"
+          >
+            <LuArrowLeft className="h-4 w-4" />
+          </Button>
+
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+          >
+            {initials(counterpart.name)}
+          </span>
+
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-foreground">
+              {counterpart.name}
+            </p>
+            <p className="truncate text-xs text-muted">{thread.requestTitle}</p>
+          </div>
+
+          {thread.readOnly && <Badge variant="secondary">Read-only</Badge>}
+        </div>
+
+        <div className="mx-auto flex max-w-3xl flex-wrap gap-x-4 gap-y-1 px-4 pb-3 text-xs text-muted">
+          <a
+            href={`tel:${counterpart.phone}`}
+            className="inline-flex items-center gap-1.5 hover:text-foreground"
+          >
+            <LuPhone className="h-3.5 w-3.5" />
+            {counterpart.phone}
+          </a>
+          <a
+            href={`mailto:${counterpart.email}`}
+            className="inline-flex items-center gap-1.5 hover:text-foreground"
+          >
+            <LuMail className="h-3.5 w-3.5" />
+            {counterpart.email}
+          </a>
+        </div>
       </header>
 
-      {thread.readOnly && thread.readOnlyReason && (
-        <div className="mb-4 rounded-lg bg-inverse p-3 text-sm text-muted">
-          {READ_ONLY_TEXT[thread.readOnlyReason]}
-        </div>
-      )}
-
-      <div className="flex-1 space-y-3 mb-6">
-        {thread.messages.length === 0 && (
-          <p className="text-center text-subtle py-12">
-            No messages yet. Say hello to start.
-          </p>
-        )}
-        {thread.messages.map((m) => (
-          <div
-            key={m.id}
-            className={`flex ${m.isMine ? "justify-end" : "justify-start"}`}
-          >
-            <div
-              className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line ${
-                m.isMine
-                  ? "bg-primary text-white"
-                  : "bg-card border border-border text-foreground"
-              }`}
-            >
-              {!m.isMine && (
-                <p className="text-xs font-semibold mb-1 opacity-70">
-                  {m.senderName}
-                </p>
-              )}
-              <p>{m.text}</p>
-              <p
-                className={`text-[11px] mt-1 ${m.isMine ? "text-white/70" : "text-muted"}`}
-              >
-                {new Date(m.sentAt).toLocaleString("en-NG", {
-                  day: "numeric",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </p>
-            </div>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+        {thread.readOnly && thread.readOnlyReason && (
+          <div className="mb-6 flex items-start gap-2 rounded-xl border border-border bg-inverse px-4 py-3 text-sm text-muted">
+            <LuLock className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>{READ_ONLY_TEXT[thread.readOnlyReason]}</p>
           </div>
-        ))}
-        <div ref={bottomRef} />
-      </div>
+        )}
 
-      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
-
-      <div className="sticky bottom-4 bg-card border border-border rounded-xl p-3 flex gap-3 items-end">
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          disabled={thread.readOnly || sending}
-          rows={2}
-          maxLength={2000}
-          placeholder={
-            thread.readOnly
-              ? "This conversation is read-only"
-              : "Write a message"
-          }
-          className="flex-1 resize-none rounded-lg border border-border bg-transparent p-2 text-sm text-foreground disabled:opacity-50"
+        <ChatTimeline
+          messages={thread.messages}
+          emptyText="No messages yet. Say hello to start."
+          className="pb-2"
         />
-        <Button
-          onClick={handleSend}
-          disabled={thread.readOnly || sending || !draft.trim()}
-        >
-          {sending ? "Sending…" : "Send"}
-        </Button>
-      </div>
-    </main>
+      </main>
+
+      <footer className="sticky">
+        <div className="mx-auto max-w-3xl">
+          <ChatComposer
+            onSend={handleSend}
+            disabled={thread.readOnly}
+            error={error}
+          />
+        </div>
+      </footer>
+    </div>
   );
 }
