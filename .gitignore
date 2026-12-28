@@ -34,5 +34,6 @@ desktop.ini
 coverage/
 .tests/
 
-voice/.env
-voice/.venv/
+voice-test/.env
+voice-test/.env.local
+voice-test/.venv/

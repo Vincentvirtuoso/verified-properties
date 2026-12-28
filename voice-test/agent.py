@@ -8,12 +8,14 @@ from datetime import datetime, timezone
 import httpx
 from dotenv import load_dotenv
 from google.genai import types
-from livekit.agents import Agent, AgentSession, JobContext, WorkerOptions, cli
+from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli
 from livekit.plugins import google
 from supabase import create_client
 
+load_dotenv(".env.local")
 load_dotenv()
 log = logging.getLogger("affilhomes-enquiry")
+server = AgentServer()
 
 # Set LOG_TRANSCRIPTS=1 while testing. Leave it unset in production,
 # since transcripts contain what buyers say.
@@ -125,7 +127,7 @@ def _parse_metadata(raw: str) -> dict:
     except json.JSONDecodeError:
         return {"slug": raw}  # plain slug, no JSON
 
-
+@server.rtc_session(agent_name="affilhomes-enquiry")
 async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
     started = time.monotonic()
@@ -241,11 +243,4 @@ def _on_agent_state(ev, state: dict) -> None:
 
 
 if __name__ == "__main__":
-    cli.run_app(
-        WorkerOptions(
-            entrypoint_fnc=entrypoint,
-            agent_name="affilhomes-enquiry",
-            initialize_process_timeout=60,
-            num_idle_processes=1,
-        )
-    )
+    cli.run_app(server)
