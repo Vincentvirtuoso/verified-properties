@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { AccessToken } from "npm:livekit-server-sdk@2";
-import { RoomAgentDispatch, RoomConfiguration } from "npm:@livekit/protocol";
+// import { RoomAgentDispatch, RoomConfiguration } from "npm:@livekit/protocol";
+import { AccessToken, AgentDispatchClient } from "npm:livekit-server-sdk@2";
 import { AI_TIERS, type Tier } from "../_shared/ai-tiers.ts";
 
 const corsHeaders = {
@@ -142,19 +142,10 @@ Deno.serve(async (req) => {
     );
   }
 
-  const subOwnerId =
-    listing.owner_type === "company" ? listing.company_id : listing.owner_id;
-  if (!subOwnerId) {
-    console.error("calls blocked: company listing has no company_id", {
-      slug: listing.slug,
-    });
-    return json(
-      { error: "calls_not_included", reason: "company_missing" },
-      403,
-    );
-  }
+  const subOwnerType = listing.company_id ? "company" : "agent";
+  const subOwnerId = listing.company_id ?? listing.owner_id;
 
-  const owner = { owner_type: listing.owner_type, owner_id: subOwnerId };
+  const owner = { owner_type: subOwnerType, owner_id: subOwnerId };
 
   const { data: sub, error: subError } = await admin
     .from("ai_subscriptions")
@@ -268,11 +259,28 @@ Deno.serve(async (req) => {
 
   try {
     const lkUrl = Deno.env.get("LIVEKIT_URL")!;
-    const at = new AccessToken(
-      Deno.env.get("LIVEKIT_API_KEY")!,
-      Deno.env.get("LIVEKIT_API_SECRET")!,
-      { identity: `buyer-${user.id}`, ttl: "10m" },
+    const apiKey = Deno.env.get("LIVEKIT_API_KEY")!;
+    const apiSecret = Deno.env.get("LIVEKIT_API_SECRET")!;
+
+    const dispatchClient = new AgentDispatchClient(
+      lkUrl.replace(/^wss:/, "https:"),
+      apiKey,
+      apiSecret,
     );
+    await dispatchClient.createDispatch(roomName, "affilhomes-enquiry", {
+      metadata: JSON.stringify({
+        slug: listing.slug,
+        inquiry_id: enquiryId,
+        call_id: attemptId,
+        max_seconds: remainingSeconds,
+        tier: sub.tier,
+      }),
+    });
+
+    const at = new AccessToken(apiKey, apiSecret, {
+      identity: `buyer-${user.id}`,
+      ttl: "10m",
+    });
     at.addGrant({
       roomJoin: true,
       room: roomName,
@@ -280,24 +288,10 @@ Deno.serve(async (req) => {
       canSubscribe: true,
       canPublishData: false,
     });
-    at.roomConfig = new RoomConfiguration({
-      agents: [
-        new RoomAgentDispatch({
-          agentName: "affilhomes-enquiry",
-          metadata: JSON.stringify({
-            slug: listing.slug,
-            inquiry_id: enquiryId,
-            call_id: attemptId,
-            max_seconds: remainingSeconds,
-            tier: sub.tier,
-          }),
-        }),
-      ],
-    });
+
     return json({ url: lkUrl, token: await at.toJwt(), room: roomName });
   } catch (e) {
     console.error("start-enquiry-call failed", e);
-    // Keep the attempt in the history, marked failed.
     await admin
       .from("enquiry_calls")
       .update({ status: "failed", updated_at: new Date().toISOString() })

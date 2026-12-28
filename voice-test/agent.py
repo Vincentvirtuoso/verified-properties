@@ -85,7 +85,7 @@ def _db():
 
 
 async def fetch_listing(slug: str) -> dict:
-    async with httpx.AsyncClient(timeout=5) as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         r = await client.post(
             os.environ["LISTING_TOOL_URL"],
             headers={"x-tool-secret": os.environ["LISTING_TOOL_SECRET"]},

@@ -253,6 +253,8 @@ export async function fetchEnquiryCall(
       "id, inquiry_id, status, skip_reason, channel, started_at, ended_at, duration_seconds, summary",
     )
     .eq("inquiry_id", enquiryId)
+    .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
   if (error) throw error;
   return data as EnquiryCallRow | null;
@@ -263,6 +265,7 @@ export class StartCallError extends Error {
     public code: string,
     public status?: string | null,
     public skipReason?: string | null,
+    public reason?: string | null,
   ) {
     super(code);
   }
@@ -286,6 +289,7 @@ export async function startEnquiryCall(
       body?.error ?? "start_failed",
       body?.status ?? null,
       body?.skip_reason ?? null,
+      body?.reason ?? null,
     );
   }
   return data;

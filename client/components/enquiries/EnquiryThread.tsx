@@ -37,6 +37,7 @@ import { Skeleton } from "@affilhomes/shared/ui/Skeleton";
 import { AiCallCard } from "./AiCallCard";
 import { ConsultantModal } from "./ConsultantModal";
 import { ChatComposer } from "../chat/ChatComposer";
+import { Button } from "@affilhomes/shared/ui";
 
 const STAGES: EnquiryStage[] = ["qualification", "selection", "inspection"];
 const MAX_MESSAGE_LENGTH = 2000;
@@ -181,7 +182,9 @@ export function EnquiryThread({
     () =>
       fetchEnquiryCall(enquiry.id)
         .then(setCallRow)
-        .catch(() => {}),
+        .catch((err) => {
+          console.error("fetchEnquiryCall failed", err);
+        }),
     [enquiry.id],
   );
   const loadThread = useCallback(

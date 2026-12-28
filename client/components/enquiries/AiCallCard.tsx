@@ -10,6 +10,7 @@ import {
   type EnquiryCallRow,
 } from "@affilhomes/shared/supabase";
 import { cn } from "@/lib/utils";
+import { Alert } from "@affilhomes/shared/ui/Alert";
 
 const CHANNEL = process.env.NEXT_PUBLIC_AI_CALL_CHANNEL ?? "off";
 
@@ -25,6 +26,16 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_available: "This call can't be started.",
   listing_unavailable: "This listing isn't available for calls.",
   unauthorized: "Please sign in again.",
+  no_subscription: "The agent isn't offering AI calls on this listing.",
+  subscription_lapsed: "The agent's AI calling plan has expired.",
+  subscription_inactive: "The agent's AI calling plan isn't active.",
+  missing_period_end: "The agent's AI calling plan isn't set up yet.",
+  unknown_tier: "The agent's AI calling plan isn't recognised.",
+  company_missing: "This listing isn't linked to a company for AI calls.",
+  listing_owner_missing: "This listing isn't linked to an owner for AI calls.",
+  minutes_exhausted: "AI call minutes for this agent are used up this month.",
+  busy: "The assistant is busy with other calls. Please try again shortly.",
+  start_failed: "We couldn't start the call. Please try again.",
 };
 
 type Phase = "idle" | "connecting" | "live";
@@ -47,9 +58,7 @@ export function AiCallCard({
   const refresh = useCallback(async () => {
     try {
       setRow(await fetchEnquiryCall(enquiryId));
-    } catch {
-      /* keep the last known row */
-    }
+    } catch {}
     setLoaded(true);
   }, [enquiryId]);
 
@@ -98,7 +107,8 @@ export function AiCallCard({
       setPhase("idle");
       if (e instanceof StartCallError) {
         setError(
-          ERROR_MESSAGES[e.code] ??
+          ERROR_MESSAGES[e.reason ?? ""] ??
+            ERROR_MESSAGES[e.code] ??
             "We couldn't start the call. Please try again.",
         );
       } else if ((e as Error)?.name === "NotAllowedError") {
@@ -189,11 +199,7 @@ export function AiCallCard({
   return (
     <div className="shrink-0 border-t border-border bg-card px-4 py-3">
       {body}
-      {error && (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <Alert>{error}</Alert>}
       <div ref={audioHostRef} className="hidden" />
     </div>
   );
