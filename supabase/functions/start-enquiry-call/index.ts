@@ -104,13 +104,26 @@ Deno.serve(async (req) => {
 
   const nowIso = new Date().toISOString();
 
-  // Expire calls that never finished (worker crash, closed tab).
-  await admin
+  const staleBefore = new Date(Date.now() - 10 * 60_000).toISOString();
+
+  const { data: expiredCalls, error: expireError } = await admin
     .from("enquiry_calls")
-    .update({ status: "failed", updated_at: nowIso })
+    .update({
+      status: "failed",
+      updated_at: nowIso,
+      ended_at: nowIso,
+    })
     .eq("inquiry_id", enquiryId)
     .eq("status", "in_progress")
-    .lt("started_at", new Date(Date.now() - 10 * 60_000).toISOString());
+    .lt("started_at", staleBefore)
+    .select("id, status");
+
+  console.log("Stale call cleanup:", {
+    enquiryId,
+    staleBefore,
+    expiredCalls,
+    expireError,
+  });
 
   // Refuse enquiries that were skipped, or that already have a call running.
   const { data: skipped } = await admin

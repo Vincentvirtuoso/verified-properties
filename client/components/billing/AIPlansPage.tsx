@@ -382,7 +382,7 @@ export function AIPlansPage({
     setError(null);
     try {
       const { data, error } = await createClient().functions.invoke(
-        "paystack-initialize",
+        "ai-subscribe",
         {
           body: {
             ownerType,

@@ -290,22 +290,26 @@ async def entrypoint(ctx: JobContext) -> None:
         if limit_task:
             limit_task.cancel()
 
-        now_iso = datetime.now(timezone.utc).isoformat()
-        duration = int(time.monotonic() - started)
-        status = "completed" if state["replied"] else "failed"
-
         log.info(
             "finalizing call=%s, transcript_turns=%s, agent_replied=%s",
             call_id,
             len(transcript),
             state["replied"],
         )
-        
+
         if not (db and call_id):
+            log.error(
+                "cannot finalize call: db_available=%s, call_id=%s",
+                bool(db),
+                call_id,
+            )
             return
-        try:
-            # Persist conversation transcript.
-            if transcript and db and call_id:
+
+        # 1. Persist transcript independently.
+        if transcript:
+            try:
+                log.info("FINALIZE STEP 1: beginning transcript persistence")
+
                 await asyncio.to_thread(
                     lambda: db.table("enquiry_call_transcripts").upsert(
                         {
@@ -316,33 +320,71 @@ async def entrypoint(ctx: JobContext) -> None:
                     ).execute()
                 )
 
-            # Generate call summary.
-            try:
-                summary = await asyncio.wait_for(
-                    summarize(transcript),
-                    timeout=15,
-                )
+                log.info("FINALIZE STEP 2: transcript persistence finished")
+
             except Exception:
-                log.exception("summary generation failed")
-                summary = ""
+                log.exception(
+                    "transcript persistence failed for call=%s",
+                    call_id,
+                )
+        else:
+            log.warning("no transcript to persist for call=%s", call_id)
 
-            # Update call record.
-            update_data = {
-                "status": status,
-                "duration_seconds": duration,
-                "ended_at": now_iso,
-                "updated_at": now_iso,
-            }
+        # 2. Generate summary independently.
+        summary = ""
 
-            if summary:
-                update_data["summary"] = summary
+        try:
+            log.info("FINALIZE STEP 3: beginning summary generation")
 
-            await asyncio.to_thread(
+            summary = await asyncio.wait_for(
+                summarize(transcript),
+                timeout=15,
+            )
+
+            log.info(
+                "FINALIZE STEP 4: summary generation finished; has_summary=%s",
+                bool(summary),
+            )
+
+        except Exception:
+            log.exception("summary generation failed for call=%s", call_id)
+
+        # 3. Always attempt to update the call record.
+        now_iso = datetime.now(timezone.utc).isoformat()
+        duration = int(time.monotonic() - started)
+        status = "completed" if state["replied"] else "failed"
+
+        update_data = {
+            "status": status,
+            "duration_seconds": duration,
+            "ended_at": now_iso,
+            "updated_at": now_iso,
+        }
+
+        if summary:
+            update_data["summary"] = summary
+
+        try:
+            log.info("FINALIZE STEP 5: beginning call record update")
+
+            result = await asyncio.to_thread(
                 lambda: db.table("enquiry_calls")
                 .update(update_data)
                 .eq("id", call_id)
+                .select("id, status")
                 .execute()
             )
+
+            log.info(
+                "FINALIZE STEP 6: call record update finished; result=%s",
+                result.data,
+            )
+
+            if not result.data:
+                log.error(
+                    "call record update matched no rows: call_id=%s",
+                    call_id,
+                )
 
             log.info(
                 "call %s %s after %ss; transcript turns=%s",
@@ -353,8 +395,10 @@ async def entrypoint(ctx: JobContext) -> None:
             )
 
         except Exception:
-            log.exception("failed to finalize call %s", call_id)
-
+            log.exception(
+                "call record update failed for call=%s",
+                call_id,
+            )
     ctx.add_shutdown_callback(_finish)
 
     # Read the intro exactly as decided, so the greeting is the same on every call.
