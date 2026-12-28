@@ -163,7 +163,7 @@ export function EnquiryList({
               aria-label="Dismiss role tip"
               label="Dismiss role tip"
               title="Dismiss role tip"
-              size="xs"
+              // size="xs"
               className="p-1.5"
               icon={<LuX className="h-3.5 w-3.5" />}
             />
