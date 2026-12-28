@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AccessToken } from "npm:livekit-server-sdk@2";
 import { RoomAgentDispatch, RoomConfiguration } from "npm:@livekit/protocol";
-import { AI_TIERS, callsAllowed, type TierKey } from "../_shared/ai-tiers.ts";
+import { AI_TIERS, type Tier } from "../_shared/ai-tiers.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,6 +14,32 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+
+type BlockReason =
+  | "no_subscription"
+  | "subscription_inactive"
+  | "missing_period_end"
+  | "subscription_lapsed";
+
+// Same rules as the init_enquiry_call database check, with a reason for each failure.
+function callBlockReason(
+  sub: {
+    status: string;
+    current_period_end: string | null;
+    grace_until: string | null;
+  } | null,
+  now: Date = new Date(),
+): BlockReason | null {
+  if (!sub) return "no_subscription";
+  const periodOk =
+    !!sub.current_period_end && new Date(sub.current_period_end) > now;
+  const graceOk = !!sub.grace_until && new Date(sub.grace_until) > now;
+  if (sub.status === "active" && periodOk) return null;
+  if (graceOk) return null;
+  if (!sub.current_period_end) return "missing_period_end";
+  if (sub.status !== "active") return "subscription_inactive";
+  return "subscription_lapsed";
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS")
@@ -62,12 +88,18 @@ Deno.serve(async (req) => {
   // The slug and owner come from the database, never from the request.
   const { data: listing } = await admin
     .from("properties")
-    .select("slug, owner_type, owner_id")
+    .select("slug, owner_type, owner_id, company_id")
     .eq("id", inquiry.listing_id)
     .maybeSingle();
   if (!listing?.slug) return json({ error: "listing_unavailable" }, 409);
   if (!listing.owner_id || !listing.owner_type) {
-    return json({ error: "calls_not_included" }, 403);
+    console.error("calls blocked: listing has no owner", {
+      slug: listing.slug,
+    });
+    return json(
+      { error: "calls_not_included", reason: "listing_owner_missing" },
+      403,
+    );
   }
 
   const nowIso = new Date().toISOString();
@@ -110,21 +142,61 @@ Deno.serve(async (req) => {
     );
   }
 
-  // The owner's plan sets the limits.
-  const owner = { owner_type: listing.owner_type, owner_id: listing.owner_id };
-  const { data: sub } = await admin
+  const subOwnerId =
+    listing.owner_type === "company" ? listing.company_id : listing.owner_id;
+  if (!subOwnerId) {
+    console.error("calls blocked: company listing has no company_id", {
+      slug: listing.slug,
+    });
+    return json(
+      { error: "calls_not_included", reason: "company_missing" },
+      403,
+    );
+  }
+
+  const owner = { owner_type: listing.owner_type, owner_id: subOwnerId };
+
+  const { data: sub, error: subError } = await admin
     .from("ai_subscriptions")
     .select("tier, status, current_period_end, grace_until")
     .eq("owner_type", owner.owner_type)
     .eq("owner_id", owner.owner_id)
     .maybeSingle();
 
-  const plan =
-    sub && Object.hasOwn(AI_TIERS, sub.tier)
-      ? AI_TIERS[sub.tier as TierKey]
-      : null;
-  if (!plan || !sub?.current_period_end || !callsAllowed(sub)) {
-    return json({ error: "calls_not_included" }, 403);
+  if (subError) {
+    console.error("subscription lookup failed", subError);
+    return json({ error: "start_failed" }, 502);
+  }
+
+  const blockReason = callBlockReason(sub);
+  if (!sub || blockReason) {
+    console.error("calls blocked", {
+      reason: blockReason ?? "no_subscription",
+      slug: listing.slug,
+      owner_type: owner.owner_type,
+      owner_id: owner.owner_id,
+      sub: sub
+        ? {
+            tier: sub.tier,
+            status: sub.status,
+            current_period_end: sub.current_period_end,
+            grace_until: sub.grace_until,
+          }
+        : null,
+    });
+    return json(
+      {
+        error: "calls_not_included",
+        reason: blockReason ?? "no_subscription",
+      },
+      403,
+    );
+  }
+
+  const plan = AI_TIERS[sub.tier as Tier];
+  if (!plan) {
+    console.error("calls blocked: unknown tier", { tier: sub.tier });
+    return json({ error: "calls_not_included", reason: "unknown_tier" }, 403);
   }
 
   // Minutes used in the current billing period, from completed calls.
@@ -141,10 +213,11 @@ Deno.serve(async (req) => {
     .gte("started_at", periodStart.toISOString());
 
   const usedSeconds = (done ?? []).reduce(
-    (sum, r) => sum + (r.duration_seconds ?? 0),
+    (sum: number, r: { duration_seconds: number | null }) =>
+      sum + (r.duration_seconds ?? 0),
     0,
   );
-  const remainingSeconds = plan.minutes * 60 - usedSeconds;
+  const remainingSeconds = plan.minutesPerMonth * 60 - usedSeconds;
   if (remainingSeconds <= 0) {
     return json({ error: "minutes_exhausted" }, 409);
   }
@@ -156,7 +229,7 @@ Deno.serve(async (req) => {
     .eq("owner_type", owner.owner_type)
     .eq("owner_id", owner.owner_id)
     .eq("status", "in_progress");
-  if ((liveCalls ?? 0) >= plan.simultaneous) {
+  if ((liveCalls ?? 0) >= plan.simultaneousCalls) {
     return json({ error: "busy" }, 409);
   }
 
@@ -186,7 +259,10 @@ Deno.serve(async (req) => {
       .insert({ inquiry_id: enquiryId, ...fields })
       .select("id")
       .single();
-    if (insertError || !inserted) return json({ error: "start_failed" }, 502);
+    if (insertError || !inserted) {
+      console.error("enquiry_calls insert failed", insertError);
+      return json({ error: "start_failed" }, 502);
+    }
     attemptId = inserted.id;
   }
 
@@ -213,6 +289,7 @@ Deno.serve(async (req) => {
             inquiry_id: enquiryId,
             call_id: attemptId,
             max_seconds: remainingSeconds,
+            tier: sub.tier,
           }),
         }),
       ],

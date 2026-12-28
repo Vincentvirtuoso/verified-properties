@@ -72,3 +72,23 @@ export function topUpPackPriceNaira(): number {
 
 // Fixed for now; wording to be revisited. The disclosure stays in every intro.
 export const AI_DISCLOSURE = "I'm a virtual assistant.";
+
+export type TierKey = Tier;
+
+// Calls are allowed only on an active paid period, or inside a grace window.
+// Trials are chat-only, so a trial status never allows a call.
+// Confirm the status values against what the billing webhook writes.
+export function callsAllowed(
+  sub: {
+    status: string;
+    current_period_end: string | null;
+    grace_until: string | null;
+  },
+  now: Date = new Date(),
+): boolean {
+  if (!sub.current_period_end) return false;
+  if (sub.status === "active" && new Date(sub.current_period_end) > now) {
+    return true;
+  }
+  return !!sub.grace_until && new Date(sub.grace_until) > now;
+}

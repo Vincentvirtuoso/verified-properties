@@ -11,6 +11,7 @@ import { LuPhoneCall } from "react-icons/lu";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   createEnquiry,
+  fetchEnquiryCall,
   findActiveEnquiry,
 } from "@affilhomes/shared/supabase/enquiries";
 import { normalizeNigerianPhone } from "@/utils";
@@ -78,6 +79,7 @@ export default function ContactForm({
 
   const [sent, setSent] = useState(false);
   const [sentWithCall, setSentWithCall] = useState(false);
+  const [callStatus, setCallStatus] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enquiryId, setEnquiryId] = useState<string | null>(null);
@@ -104,8 +106,15 @@ export default function ContactForm({
     findActiveEnquiry(propertyId, user._id)
       .then((id) => {
         if (!cancelled) setEnquiryId(id);
+        if (id) {
+          fetchEnquiryCall(id)
+            .then((call) => {
+              if (!cancelled) setCallStatus(call?.status ?? null);
+            })
+            .catch(() => {});
+        }
       })
-      .catch(() => {}) // if the check fails, fall back to showing the form
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) setCheckedFor(checkKey);
       });
@@ -225,7 +234,11 @@ export default function ContactForm({
               {sentWithCall ? SENT_CALLED : SENT_NOT_CALLED}
             </p>
 
-            {sentWithCall && enquiryId && <AiCallCard enquiryId={enquiryId} />}
+            {sentWithCall &&
+              enquiryId &&
+              ["pending", "in_progress", "completed"].includes(
+                callStatus ?? "",
+              ) && <AiCallCard enquiryId={enquiryId} />}
 
             <Link
               href={
@@ -246,7 +259,9 @@ export default function ContactForm({
               The agent has your message. Pick up the conversation where you
               left off.
             </p>
-            <AiCallCard enquiryId={enquiryId} />
+            {["pending", "in_progress", "completed"].includes(
+              callStatus ?? "",
+            ) && <AiCallCard enquiryId={enquiryId} />}
             <Link
               href={`/enquiries?enquiry=${enquiryId}`}
               className="flex w-full items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
