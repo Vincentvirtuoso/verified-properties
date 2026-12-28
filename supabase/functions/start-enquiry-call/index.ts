@@ -267,6 +267,25 @@ Deno.serve(async (req) => {
       apiKey,
       apiSecret,
     );
+    // Company name for the intro.
+    let companyName: string | null = null;
+    if (listing.company_id) {
+      const { data: company } = await admin
+        .from("companies")
+        .select("name")
+        .eq("id", listing.company_id)
+        .maybeSingle();
+      companyName = company?.name ?? null;
+    }
+
+    // Assistant name and role, set by the owner in AI calling settings.
+    const { data: assistant } = await admin
+      .from("ai_assistant_configs")
+      .select("assistant_name, role, greeting")
+      .eq("owner_type", owner.owner_type)
+      .eq("owner_id", owner.owner_id)
+      .maybeSingle();
+
     await dispatchClient.createDispatch(roomName, "affilhomes-enquiry", {
       metadata: JSON.stringify({
         slug: listing.slug,
@@ -274,6 +293,11 @@ Deno.serve(async (req) => {
         call_id: attemptId,
         max_seconds: remainingSeconds,
         tier: sub.tier,
+        company_name: companyName,
+        owner_type: owner.owner_type,
+        assistant_name: assistant?.assistant_name ?? null,
+        role: assistant?.role ?? null,
+        greeting: assistant?.greeting ?? null,
       }),
     });
 

@@ -110,7 +110,6 @@ function SettingsContent() {
 
   const ownId =
     typeof user?.companyId === "string" ? user.companyId : user?.companyId?._id;
-  // const company = companies.find((c) => c._id === ownId) ?? companies[0];
 
   const { ready, live, canTrainDocuments, tier, error } = useAiPlan(
     "company",

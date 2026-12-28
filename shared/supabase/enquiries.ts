@@ -242,6 +242,18 @@ export type EnquiryCallRow = {
   summary: string | null;
 };
 
+export type EnquiryCallTranscriptTurn = {
+  role: "user" | "assistant";
+  text: string;
+  at: string;
+};
+
+export type EnquiryCallTranscriptRow = {
+  call_id: string;
+  transcript: EnquiryCallTranscriptTurn[];
+  created_at: string;
+};
+
 export async function fetchEnquiryCall(
   enquiryId: string,
   client?: SupabaseClient,
@@ -258,6 +270,27 @@ export async function fetchEnquiryCall(
     .maybeSingle();
   if (error) throw error;
   return data as EnquiryCallRow | null;
+}
+
+export async function fetchEnquiryCallTranscript(
+  enquiryId: string,
+  client?: SupabaseClient,
+): Promise<EnquiryCallTranscriptRow | null> {
+  const supabase = client ?? createClient();
+
+  const call = await fetchEnquiryCall(enquiryId, supabase);
+
+  if (!call) return null;
+
+  const { data, error } = await supabase
+    .from("enquiry_call_transcripts")
+    .select("call_id, transcript, created_at")
+    .eq("call_id", call.id)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  return data as EnquiryCallTranscriptRow | null;
 }
 
 export class StartCallError extends Error {

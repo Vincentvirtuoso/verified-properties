@@ -37,7 +37,8 @@ import { Skeleton } from "@affilhomes/shared/ui/Skeleton";
 import { AiCallCard } from "./AiCallCard";
 import { ConsultantModal } from "./ConsultantModal";
 import { ChatComposer } from "../chat/ChatComposer";
-import { Button } from "@affilhomes/shared/ui";
+import { CallCard } from "./CallCard";
+import { useCompanyAccess } from "@/hooks/useCompany";
 
 const STAGES: EnquiryStage[] = ["qualification", "selection", "inspection"];
 const MAX_MESSAGE_LENGTH = 2000;
@@ -173,6 +174,10 @@ export function EnquiryThread({
 
   const isClosed =
     enquiry.status === "cancelled" || enquiry.status === "deal_closed";
+  const ownId =
+    typeof user?.companyId === "string" ? user.companyId : user?.companyId?._id;
+
+  const { can } = useCompanyAccess(ownId);
 
   useEffect(() => {
     setStage(enquiry.stage);
@@ -181,7 +186,11 @@ export function EnquiryThread({
   const loadCall = useCallback(
     () =>
       fetchEnquiryCall(enquiry.id)
-        .then(setCallRow)
+        .then((row) => {
+          console.log("Enquiry call row:", row);
+          console.log("Call summary:", row?.summary);
+          setCallRow(row);
+        })
         .catch((err) => {
           console.error("fetchEnquiryCall failed", err);
         }),
@@ -268,6 +277,16 @@ export function EnquiryThread({
   useEffect(() => {
     void loadCall();
   }, [loadCall]);
+
+  useEffect(() => {
+    if (!callRow || callRow.summary || callRow.status === "skipped") return;
+    const t = window.setInterval(() => void loadCall(), 3_000);
+    const stop = window.setTimeout(() => window.clearInterval(t), 60_000);
+    return () => {
+      window.clearInterval(t);
+      window.clearTimeout(stop);
+    };
+  }, [callRow, loadCall]);
 
   useEffect(() => {
     scrollAnchorRef.current?.scrollIntoView({ block: "end" });
@@ -428,7 +447,14 @@ export function EnquiryThread({
                           isAgentSide={isAgentSide}
                         />
                       ) : (
-                        <CallCard key={event.id} event={event} />
+                        <CallCard
+                          key={event.id}
+                          event={event}
+                          enquiryId={enquiry.id}
+                          canViewTranscript={
+                            isAgentSide || can("manage_ai_calling")
+                          }
+                        />
                       ),
                     )}
                   </div>
@@ -501,88 +527,6 @@ function MessageBubble({
             <span>{format(event.timestamp, "HH:mm")}</span>
           </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function CallCard({
-  event,
-}: {
-  event: Extract<ThreadEvent, { type: "call" }>;
-}) {
-  const [expanded, setExpanded] = useState(false);
-
-  const minutes = Math.floor(event.durationSeconds / 60);
-  const seconds = event.durationSeconds % 60;
-  const isMissed = event.outcome === "missed";
-
-  return (
-    <div className="flex justify-center py-1">
-      <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-3.5 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div
-            className={cn(
-              "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-              isMissed
-                ? "bg-destructive/10 text-destructive"
-                : "bg-primary/10 text-primary",
-            )}
-          >
-            {isMissed ? (
-              <LuPhoneMissed className="h-4 w-4" />
-            ) : (
-              <LuPhone className="h-4 w-4" />
-            )}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-foreground">
-              {event.caller === "assistant" ? "Assistant call" : "Agent call"}
-              {isMissed && (
-                <span className="font-medium text-destructive">
-                  {" · Missed"}
-                </span>
-              )}
-            </p>
-
-            <p className="mt-0.5 text-[11px] text-muted">
-              {format(event.timestamp, "EEE, do MMMM yyyy · HH:mm")}
-              {event.outcome === "answered" &&
-                ` · ${minutes}:${String(seconds).padStart(2, "0")}`}
-            </p>
-          </div>
-
-          {event.transcript && (
-            <button
-              onClick={() => setExpanded((value) => !value)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-muted hover:text-foreground"
-              aria-label={expanded ? "Hide transcript" : "Show transcript"}
-              aria-expanded={expanded}
-            >
-              <LuChevronDown
-                className={cn(
-                  "h-4 w-4 transition-transform",
-                  expanded && "rotate-180",
-                )}
-              />
-            </button>
-          )}
-        </div>
-
-        {event.summary && (
-          <p className="mt-3 text-xs leading-relaxed text-muted">
-            {event.summary}
-          </p>
-        )}
-
-        {expanded && event.transcript && (
-          <div className="mt-3 border-t border-border pt-3">
-            <p className="whitespace-pre-line text-[11px] leading-relaxed text-muted">
-              {event.transcript}
-            </p>
-          </div>
-        )}
       </div>
     </div>
   );

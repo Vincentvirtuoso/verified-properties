@@ -9,8 +9,8 @@ import {
   StartCallError,
   type EnquiryCallRow,
 } from "@affilhomes/shared/supabase";
-import { cn } from "@/lib/utils";
 import { Alert } from "@affilhomes/shared/ui/Alert";
+import { Button } from "@affilhomes/shared/ui";
 
 const CHANNEL = process.env.NEXT_PUBLIC_AI_CALL_CHANNEL ?? "off";
 
@@ -72,9 +72,15 @@ export function AiCallCard({
     roomRef.current = null;
     setPhase("idle");
     setMuted(false);
-    if (audioHostRef.current) audioHostRef.current.innerHTML = "";
-    void refresh();
-    onChanged?.();
+
+    if (audioHostRef.current) {
+      audioHostRef.current.innerHTML = "";
+    }
+
+    window.setTimeout(() => {
+      void refresh();
+      onChanged?.();
+    }, 1500);
   }, [refresh, onChanged]);
 
   const start = async () => {
@@ -165,33 +171,25 @@ export function AiCallCard({
         </button>
       </div>
     );
-  } else if (row.status === "in_progress") {
-    body = (
-      <p className="text-xs text-muted">A call was started for this enquiry.</p>
-    );
   } else {
     body = (
       <div className="flex items-center gap-3">
         <p className="flex-1 text-xs text-muted">
-          You'll speak with an AI assistant, not the agent. It can answer
-          questions about this property.
+          {row.status === "in_progress"
+            ? "A call may already be running for this enquiry."
+            : "You'll speak with an AI assistant, not the agent. It can answer questions about this property."}
         </p>
-        <button
+        <Button
           type="button"
           onClick={start}
           disabled={phase === "connecting"}
-          className={cn(
-            "flex shrink-0 items-center gap-2 rounded-full bg-primary px-4 py-2",
-            "text-xs font-semibold text-primary-foreground disabled:opacity-50",
-          )}
+          size="xs"
+          isLoading={phase === "connecting"}
+          loadingText="Connecting..."
         >
           <LuPhoneCall className="h-4 w-4" />
-          {phase === "connecting"
-            ? "Connecting..."
-            : row.status === "completed" || row.status === "failed"
-              ? "Call again"
-              : "Start AI call"}{" "}
-        </button>
+          {row.status === "pending" ? "Start AI call" : "Call again"}
+        </Button>
       </div>
     );
   }
@@ -199,7 +197,7 @@ export function AiCallCard({
   return (
     <div className="shrink-0 border-t border-border bg-card px-4 py-3">
       {body}
-      {error && <Alert>{error}</Alert>}
+      {error && <Alert className="mt-2">{error}</Alert>}
       <div ref={audioHostRef} className="hidden" />
     </div>
   );

@@ -11,6 +11,7 @@ from google.genai import types
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli
 from livekit.plugins import google
 from supabase import create_client
+from google import genai
 
 load_dotenv(".env.local")
 load_dotenv()
@@ -71,12 +72,35 @@ def build_instructions(tier: str, listing_text: str) -> str:
     return f"{SHARED_RULES}\n{style}\n\nListing details:\n{listing_text}"
 
 
+DISCLOSURE = "I'm a virtual assistant."
+
+
 def build_intro(meta: dict) -> str:
-    return INTRO_TEMPLATE.format(
-        name=meta.get("agent_name") or "your agent",
-        role=meta.get("agent_role") or "agent",
-        company=meta.get("company_name") or "the listing's company",
-    )
+    name = meta.get("assistant_name") or "Ada"
+    role = meta.get("role") or "Virtual Assistant"
+    company = meta.get("company_name") or ""
+    owner_type = meta.get("owner_type")
+    tier = meta.get("tier")
+    custom = (meta.get("greeting") or "").strip()
+
+    # Owner's own greeting, Growth and Business only.
+    if custom and tier in ("growth", "business"):
+        text = (
+            custom.replace("{name}", name)
+            .replace("{role}", role)
+            .replace("{company}", company)
+        )
+        if "virtual assistant" not in text.lower():
+            text = f"{text} {DISCLOSURE}"
+        return text
+
+    # Default intro.
+    if owner_type == "company" and company:
+        return (
+            f"Hello, I'm {name}, the {role}, calling on behalf of {company}. "
+            f"{DISCLOSURE}"
+        )
+    return f"Hello, I'm {name}, the {role}, calling about this property. {DISCLOSURE}"
 
 
 def _db():
@@ -134,8 +158,23 @@ async def entrypoint(ctx: JobContext) -> None:
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
     if not GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY is not set. Check voice-test/.env.")
-
+    genai_client = genai.Client(api_key=GEMINI_API_KEY)
+    
     meta = _parse_metadata((ctx.job.metadata or "").strip())
+    log.info("job metadata=%r", meta)
+
+
+    def on_participant_disconnected(participant):
+        if participant.identity.startswith("buyer-"):
+            log.info(
+                "buyer disconnected; ending call %s",
+                meta.get("call_id"),
+            )
+            ctx.shutdown(reason="buyer_left")
+
+
+    ctx.room.on("participant_disconnected", on_participant_disconnected)
+    
     log.info("job metadata=%r", meta)
 
     slug = meta.get("slug")
@@ -168,6 +207,51 @@ async def entrypoint(ctx: JobContext) -> None:
             input_audio_transcription=types.AudioTranscriptionConfig(),
         ),
     )
+    
+    transcript: list[dict] = []
+
+    def _collect_turn(ev) -> None:
+        item = ev.item
+        text = getattr(item, "text_content", None)
+
+        log.info(
+            "conversation item: role=%s, has_text=%s",
+            getattr(item, "role", None),
+            bool(text),
+        )
+
+        if text:
+            transcript.append({
+                "role": item.role,
+                "text": text,
+                "at": datetime.now(timezone.utc).isoformat(),
+            })
+
+    session.on("conversation_item_added", _collect_turn)
+    
+    async def summarize(lines: list[dict]) -> str:
+        if not lines:
+            return ""
+
+        conversation = "\n".join(
+            f"{turn['role']}: {turn['text']}"
+            for turn in lines
+        )
+
+        response = await genai_client.aio.models.generate_content(
+            model=os.getenv(
+                "GEMINI_TEXT_MODEL",
+                "gemini-3.1-flash-lite",
+            ),
+            contents=(
+                "Summarise this property enquiry call in 3 to 5 "
+                "short bullets for the agent. Only state what was said. "
+                "Do not infer buyer intent, commitments, or facts.\n\n"
+                + conversation
+            ),
+        )
+
+        return (response.text or "").strip()[:2000]
 
     # Tracks whether the agent ever spoke, so the call log is accurate.
     state = {"replied": False}
@@ -205,28 +289,71 @@ async def entrypoint(ctx: JobContext) -> None:
     async def _finish() -> None:
         if limit_task:
             limit_task.cancel()
-        if not (db and call_id):
-            return
+
         now_iso = datetime.now(timezone.utc).isoformat()
         duration = int(time.monotonic() - started)
         status = "completed" if state["replied"] else "failed"
+
+        log.info(
+            "finalizing call=%s, transcript_turns=%s, agent_replied=%s",
+            call_id,
+            len(transcript),
+            state["replied"],
+        )
+        
+        if not (db and call_id):
+            return
         try:
+            # Persist conversation transcript.
+            if transcript and db and call_id:
+                await asyncio.to_thread(
+                    lambda: db.table("enquiry_call_transcripts").upsert(
+                        {
+                            "call_id": call_id,
+                            "transcript": transcript,
+                        },
+                        on_conflict="call_id",
+                    ).execute()
+                )
+
+            # Generate call summary.
+            try:
+                summary = await asyncio.wait_for(
+                    summarize(transcript),
+                    timeout=15,
+                )
+            except Exception:
+                log.exception("summary generation failed")
+                summary = ""
+
+            # Update call record.
+            update_data = {
+                "status": status,
+                "duration_seconds": duration,
+                "ended_at": now_iso,
+                "updated_at": now_iso,
+            }
+
+            if summary:
+                update_data["summary"] = summary
+
             await asyncio.to_thread(
                 lambda: db.table("enquiry_calls")
-                .update(
-                    {
-                        "status": status,
-                        "duration_seconds": duration,
-                        "ended_at": now_iso,
-                        "updated_at": now_iso,
-                    }
-                )
+                .update(update_data)
                 .eq("id", call_id)
                 .execute()
             )
-            log.info("call %s %s after %ss", call_id, status, duration)
+
+            log.info(
+                "call %s %s after %ss; transcript turns=%s",
+                call_id,
+                status,
+                duration,
+                len(transcript),
+            )
+
         except Exception:
-            log.exception("failed to update call %s", call_id)
+            log.exception("failed to finalize call %s", call_id)
 
     ctx.add_shutdown_callback(_finish)
 

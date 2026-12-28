@@ -3,6 +3,7 @@ import { paystackGet } from "../_shared/paystack.ts";
 import { startSubscription } from "../_shared/subscriptions.ts";
 import { activateBoost } from "../_shared/boosts.ts";
 import { activateJvPurchase } from "../_shared/jv.ts";
+import { ensureAssistantConfig } from "../_shared/assistant.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -31,10 +32,13 @@ async function handle(req: Request): Promise<Response> {
 
   const token = req.headers.get("authorization")?.replace("Bearer ", "") ?? "";
 
-  // User-scoped client, so auth.uid() works inside can_manage_ai_billing.
   const userDb = createClient(SUPABASE_URL, ANON_KEY, {
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
+  const admin = createClient(
+    SUPABASE_URL,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
 
   const { data: userData } = await userDb.auth.getUser(token);
   const user = userData?.user;
@@ -93,6 +97,7 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const result = await startSubscription(charge, purpose === "ai_trial");
+  await ensureAssistantConfig(admin, owner_type, owner_id);
   return json({ status: result });
 }
 
