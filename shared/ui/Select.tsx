@@ -11,7 +11,7 @@ export interface SelectOption {
 export type SelectProps = {
   id?: string;
   label?: string;
-  "aria-label": string;
+  "aria-label"?: string;
   options: SelectOption[];
   required?: boolean;
   className?: string;

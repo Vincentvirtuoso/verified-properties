@@ -172,12 +172,12 @@ function AgentSettingsContent() {
             <FaqEditor ownerType="agent" ownerId={user._id} canEdit />
             {canTrainDocuments ? (
               <DocumentsPanel
-                ownerType="agent"
-                ownerId={user._id}
-                userId={user._id}
-                canEdit
-                quotaMb={DOCUMENT_MAX_MB}
-                perFileMb={DOCUMENT_MAX_MB}
+              // ownerType="agent"
+              // ownerId={user._id}
+              // userId={user._id}
+              // canEdit
+              // quotaMb={DOCUMENT_MAX_MB}
+              // perFileMb={DOCUMENT_MAX_MB}
               />
             ) : (
               <AIPlanCTA ownerType="agent" variant="card" />
