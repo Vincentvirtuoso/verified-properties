@@ -151,10 +151,11 @@ function AgentSettingsContent() {
                 ownerType="agent"
                 ownerId={user._id}
                 ownerName={user.name}
-                tier={tier!}
+                tier={tier}
                 canEdit
                 isOwner
                 canActivate={verified && live}
+                plansHref="/dashboard/ai-plans"
               />
             )}
             {!live && <AIPlanCTA ownerType="agent" variant="card" />}

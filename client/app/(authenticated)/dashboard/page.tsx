@@ -1,14 +1,7 @@
 "use client";
 
 import type { IconType } from "react-icons";
-import {
-  Fragment,
-  ReactNode,
-  Suspense,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { Fragment, ReactNode, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
@@ -38,18 +31,13 @@ import {
   LuUserCog,
 } from "react-icons/lu";
 import { FiZap } from "react-icons/fi";
-import {
-  BsBarChartSteps,
-  BsBuildingAdd,
-  BsBuildingFillGear,
-} from "react-icons/bs";
+import { BsBarChartSteps, BsBuildingAdd } from "react-icons/bs";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSavedProperties } from "@/contexts/SavedPropertiesContext";
 import { properties } from "@/data/properties";
 import { cn } from "@/lib/utils";
 import {
   MyListingsPanel,
-  // EnquiriesPanel,
   AgentAnalyticsPanel,
   AiPlansPanel,
   RoleToolPanel,

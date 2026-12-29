@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 // import { RoomAgentDispatch, RoomConfiguration } from "npm:@livekit/protocol";
 import { AccessToken, AgentDispatchClient } from "npm:livekit-server-sdk@2";
-import { AI_TIERS, type Tier } from "../_shared/ai-tiers.ts";
+import { AI_TIERS, type Tier, tierRank } from "../_shared/ai-tiers.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -292,12 +292,51 @@ Deno.serve(async (req) => {
     }
 
     // Assistant name and role, set by the owner in AI calling settings.
+    // Owner profile: company or agent name, and whether it's verified.
+    let ownerName: string | null = companyName;
+    let ownerVerified = false;
+    if (listing.company_id) {
+      const { data: company } = await admin
+        .from("companies")
+        .select("name, verification_status")
+        .eq("id", listing.company_id)
+        .maybeSingle();
+      ownerName = company?.name ?? null;
+      ownerVerified = company?.verification_status === "verified";
+    } else {
+      const { data: agent } = await admin
+        .from("profiles")
+        .select("name")
+        .eq("id", listing.owner_id)
+        .maybeSingle();
+      ownerName = agent?.name ?? null;
+      // Agent verification isn't in the profile schema yet, so it stays false.
+    }
+
+    // Assistant config, then resolve the name against the plan.
     const { data: assistant } = await admin
       .from("ai_assistant_configs")
       .select("assistant_name, role, greeting")
       .eq("owner_type", owner.owner_type)
       .eq("owner_id", owner.owner_id)
       .maybeSingle();
+
+    const { data: nameRows } = await admin
+      .from("assistant_names")
+      .select("name, min_tier, voice, sort_order")
+      .order("sort_order");
+
+    const planRank = tierRank(sub.tier as Tier);
+    const allowedNames = (nameRows ?? []).filter(
+      (n: { min_tier: Tier }) => tierRank(n.min_tier) <= planRank,
+    );
+    const savedName = (nameRows ?? []).find(
+      (n: { name: string }) => n.name === assistant?.assistant_name,
+    );
+    const chosen =
+      savedName && allowedNames.includes(savedName)
+        ? savedName
+        : (allowedNames[0] ?? null);
 
     await dispatchClient.createDispatch(roomName, "affilhomes-enquiry", {
       metadata: JSON.stringify({
@@ -306,9 +345,13 @@ Deno.serve(async (req) => {
         call_id: attemptId,
         max_seconds: remainingSeconds,
         tier: sub.tier,
-        company_name: companyName,
         owner_type: owner.owner_type,
-        assistant_name: assistant?.assistant_name ?? null,
+        owner_id: owner.owner_id,
+        owner_name: ownerName,
+        owner_verified: ownerVerified,
+        company_name: listing.company_id ? ownerName : null,
+        assistant_name: chosen?.name ?? null,
+        voice: chosen?.voice ?? null,
         role: assistant?.role ?? null,
         greeting: assistant?.greeting ?? null,
       }),

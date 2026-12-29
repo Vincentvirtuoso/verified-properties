@@ -246,6 +246,7 @@ function SettingsContent() {
                 canActivate={isVerified && isPro}
                 isOwner={isOwner}
                 tier={tier!}
+                plansHref="/company/ai-plans"
               />
             )}
 

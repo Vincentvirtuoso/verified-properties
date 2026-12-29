@@ -11,6 +11,7 @@ export interface SelectOption {
 export type SelectProps = {
   id?: string;
   label?: string;
+  "aria-label": string;
   options: SelectOption[];
   required?: boolean;
   className?: string;
@@ -19,6 +20,7 @@ export type SelectProps = {
   error?: string;
   name?: string;
   showPlaceholder?: boolean;
+  startPlaceholder?: string;
   disabled?: boolean;
 };
 const Select = ({
@@ -28,9 +30,11 @@ const Select = ({
   className,
   value,
   id,
+  "aria-label": ariaLabel,
   error,
   onChange,
   showPlaceholder = true,
+  startPlaceholder = "Select",
   disabled,
   ...props
 }: SelectProps) => {
@@ -51,7 +55,7 @@ const Select = ({
       <div className="relative">
         <select
           id={selectId}
-          aria-label={label}
+          aria-label={label ?? ariaLabel}
           value={value ?? ""}
           className={cn(
             "bg-background border border-border rounded-xl px-5 py-2.5 text-sm w-full appearance-none pr-10 cursor-pointer text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent hover:border-border/80 disabled:cursor-not-allowed disabled:opacity-90 transition-colors",
@@ -62,7 +66,11 @@ const Select = ({
           required={required}
           {...props}
         >
-          {showPlaceholder && label && <option value="">Select {label}</option>}
+          {showPlaceholder && (label || ariaLabel) && (
+            <option value="">
+              {startPlaceholder} {label || ariaLabel}
+            </option>
+          )}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
