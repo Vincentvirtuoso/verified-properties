@@ -270,12 +270,12 @@ function SettingsContent() {
 
             {canTrainDocuments ? (
               <DocumentsPanel
-                ownerType="company"
-                ownerId={company._id}
-                userId={user._id}
-                canEdit={canEdit}
-                quotaMb={DOCUMENT_MAX_MB}
-                perFileMb={DOCUMENT_MAX_MB}
+              // ownerType="company"
+              // ownerId={company._id}
+              // userId={user._id}
+              // canEdit={canEdit}
+              // quotaMb={DOCUMENT_MAX_MB}
+              // perFileMb={DOCUMENT_MAX_MB}
               />
             ) : (
               <AIPlanCTA ownerType="company" variant="card" />
