@@ -23,9 +23,9 @@ import {
   signOut,
   signUpWithEmail,
   updateCurrentProfile,
+  getCompanyWithTeam,
+  uploadUserFile,
 } from "@affilhomes/shared/supabase";
-import { getCompanyWithTeam } from "@affilhomes/shared/supabase";
-import { uploadUserFile } from "@affilhomes/shared/supabase";
 import { createClient } from "@affilhomes/shared/supabase/client";
 import {
   setMyRoles,
