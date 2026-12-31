@@ -84,7 +84,12 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     session.on("user_state_changed", lambda ev: log.info("user state: %s -> %s", ev.old_state, ev.new_state))
     session.on("agent_state_changed", lambda ev: log.info("agent state: %s -> %s", ev.old_state, ev.new_state))
-    session.on("user_input_transcribed", lambda ev: log.info("heard: %r final=%s", ev.transcript, ev.is_final))
+    # Avoid copying callers' speech into worker logs. Durable transcription
+    # needs an approved consent and retention contract first.
+    session.on(
+        "user_input_transcribed",
+        lambda ev: log.info("transcription received: chars=%s final=%s", len(ev.transcript or ""), ev.is_final),
+    )
     await session.start(
         room=ctx.room,
         agent=Agent(instructions=f"{BASE_INSTRUCTIONS}\n\nListing details:\n{listing_text}"),

@@ -1,0 +1,20 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { verifyLextrackLegalRequestAssertion, verifyLextrackSharedBearer } from "../_shared/lextrack-contract.ts";
+const stateCodes:Record<string,string>={abia:"AB",adamawa:"AD","akwa ibom":"AK",anambra:"AN",bauchi:"BA",bayelsa:"BY",benue:"BE",borno:"BO","cross river":"CR",delta:"DE",ebonyi:"EB",edo:"ED",ekiti:"EK",enugu:"EN","federal capital territory":"FC","fct - abuja":"FC",fct:"FC",abuja:"FC",gombe:"GO",imo:"IM",jigawa:"JI",kaduna:"KD",kano:"KN",katsina:"KT","kebbi":"KE",kogi:"KO",kwara:"KW",lagos:"LA",nasarawa:"NA",nassarawa:"NA",niger:"NI",ogun:"OG",ondo:"ON",osun:"OS",oyo:"OY",plateau:"PL",rivers:"RI",sokoto:"SO",taraba:"TA",yobe:"YO",zamfara:"ZA"};
+function verifiedState(value:string){const key=value.trim().toLowerCase().replace(/\s+/g," ");return stateCodes[key]??(/^(AB|AD|AK|AN|BA|BY|BE|BO|CR|DE|EB|ED|EK|EN|FC|GO|IM|JI|KD|KN|KT|KE|KO|KW|LA|NA|NI|OG|ON|OS|OY|PL|RI|SO|TA|YO|ZA)$/.test(value.trim().toUpperCase())?value.trim().toUpperCase():null);}
+Deno.serve(async(req)=>{
+ if(req.method!=="POST")return Response.json({error:"method_not_allowed"},{status:405,headers:{"Cache-Control":"no-store"}});
+ const secret=Deno.env.get("AFFIL_LEXTRACK_EXCHANGE_TOKEN")??"";if(!verifyLextrackSharedBearer(req.headers.get("authorization"),secret))return Response.json({error:"unauthorized"},{status:401,headers:{"Cache-Control":"no-store"}});
+ let claims: Awaited<ReturnType<typeof verifyLextrackLegalRequestAssertion>>;try{claims=await verifyLextrackLegalRequestAssertion(req.headers.get("x-lextrack-assertion")??"");}catch(e){return Response.json({error:e instanceof Error?e.message:"invalid_assertion"},{status:401,headers:{"Cache-Control":"no-store"}});}
+ const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+ const {data:inq,error:inqError}=await admin.from("inquiries").select("id,listing_id,viewer_id,status,transaction_id,updated_at").eq("id",claims.enquiryId).maybeSingle();
+ if(inqError)return Response.json({error:"inquiry_lookup_failed"},{status:503});if(!inq||inq.viewer_id!==claims.affilUserId||inq.listing_id!==claims.propertyId||inq.status==="cancelled"||!inq.transaction_id)return Response.json({error:"no_eligible_marketplace_transaction"},{status:409});
+ const {data:property,error:propertyError}=await admin.from("properties").select("id,listing_purpose,status,address,state,country,updated_at").eq("id",inq.listing_id).maybeSingle();
+ if(propertyError)return Response.json({error:"property_lookup_failed"},{status:503});if(!property||property.listing_purpose!=="sale"||!(["active","sold"] as string[]).includes(property.status)||property.country.toLowerCase()!=="nigeria")return Response.json({error:"sale_property_unavailable"},{status:409});
+ const {data:transaction,error:txError}=await admin.from("transactions").select("id,listing_id,inquiry_id,status,updated_at").eq("id",inq.transaction_id).eq("listing_id",property.id).eq("inquiry_id",inq.id).maybeSingle();
+ if(txError)return Response.json({error:"transaction_lookup_failed"},{status:503});if(!transaction)return Response.json({error:"transaction_reference_mismatch"},{status:409});
+ const stateCode=verifiedState(property.state);if(!stateCode)return Response.json({error:"property_state_not_supported"},{status:409});
+ const {data:buyer,error:buyerError}=await admin.from("profiles").select("id,name").eq("id",inq.viewer_id).maybeSingle();if(buyerError)return Response.json({error:"buyer_lookup_failed"},{status:503});if(!buyer)return Response.json({error:"buyer_profile_unavailable"},{status:409});
+ const result={property:{id:property.id,listingPurpose:"sale",status:property.status,address:property.address,stateCode},enquiry:{id:inq.id,viewerUserId:inq.viewer_id,status:inq.status},buyer:{id:buyer.id,displayName:buyer.name},seller:null,transaction:{id:transaction.id,propertyId:transaction.listing_id,enquiryId:transaction.inquiry_id,remittanceStatus:transaction.status},sourceVersion:transaction.updated_at,fetchedAt:new Date().toISOString()};
+ return Response.json(result,{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+});

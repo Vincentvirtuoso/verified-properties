@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP 0
--- Run on a fresh database after 001, 005, 006 ... 013.
+-- Run on a fresh database after 001, 005, 006 ... 013 and 043.
 -- d1 = agent, d9 = admin, d3 = ordinary user (buyer).
 insert into auth.users(id,email,raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000000d1','agent@x.com','{"name":"Agent"}'),
@@ -76,9 +76,9 @@ select admin_mark_video_posted('66666666-0000-0000-0000-000000000001','yt123','p
 set role anon;
 select 'M10 public video (expect yt123)', youtube_video_id from get_public_listing_videos(array['33333333-0000-0000-0000-000000000011']::uuid[]);
 set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-0000000000d1';
-update properties set status='sold';
+update properties set status='sold'; -- expect error after 043 (clearance required)
 reset role;
-select 'M11 sold -> unlisted wanted (expect unlisted)', youtube_desired_privacy from listing_videos;
+select 'M11 owner cannot mark sold; listing remains live (expect active)', status from properties;
 
 -- ---------- rejection, appeal ----------
 set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-0000000000d1';

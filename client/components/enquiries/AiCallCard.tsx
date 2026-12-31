@@ -54,8 +54,21 @@ export function AiCallCard({
   }, [enquiryId]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let active = true;
+    void fetchEnquiryCall(enquiryId)
+      .then((nextRow) => {
+        if (active) setRow(nextRow);
+      })
+      .catch(() => {
+        // Keep the unavailable state when the call row cannot be loaded.
+      })
+      .finally(() => {
+        if (active) setLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [enquiryId]);
 
   useEffect(() => () => void roomRef.current?.disconnect(), []);
 
@@ -78,12 +91,12 @@ export function AiCallCard({
 
       const { url, token } = await startEnquiryCall(enquiryId);
       const room = new Room();
-      room.on(RoomEvent.TrackSubscribed, (track) => {
+      room.on(RoomEvent.TrackSubscribed, (track: Track) => {
         if (track.kind === Track.Kind.Audio) {
           audioHostRef.current?.appendChild(track.attach());
         }
       });
-      room.on(RoomEvent.ParticipantDisconnected, (p) => {
+      room.on(RoomEvent.ParticipantDisconnected, (p: { identity: string }) => {
         if (p.identity.startsWith("agent")) void room.disconnect();
       });
       room.on(RoomEvent.Disconnected, finish);
@@ -163,7 +176,7 @@ export function AiCallCard({
     body = (
       <div className="flex items-center gap-3">
         <p className="flex-1 text-xs text-muted">
-          You'll speak with an AI assistant, not the agent. It can answer
+          You&apos;ll speak with an AI assistant, not the agent. It can answer
           questions about this property.
         </p>
         <button

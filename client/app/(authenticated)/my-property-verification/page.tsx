@@ -1,0 +1,18 @@
+"use client";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { createClient as createAffilClient } from "@affilhomes/shared/supabase/client";
+import { Button } from "@affilhomes/shared/ui/Button";
+import { LuShieldCheck } from "react-icons/lu";
+function MyPropertyVerificationContent() {
+ const search=useSearchParams(), [consent,setConsent]=useState(false), [busy,setBusy]=useState(false), [message,setMessage]=useState("");
+ const propertyId=search.get("propertyId"), enquiryId=search.get("enquiryId");
+ const continueToLegalServices=async()=>{setBusy(true);setMessage("");try{const client=createAffilClient();const {data:nonceData,error:nonceError}=await client.functions.invoke("start-affil-session",{body:{}});if(nonceError||!nonceData?.nonce)throw new Error("Could not start secure LEXTRACK sign-in. Please try again later.");const {data,error}=await client.functions.invoke("issue-lextrack-session",{body:{nonce:nonceData.nonce,consent:true,nextPath:propertyId&&enquiryId?`/app/requests?affilEnquiryId=${encodeURIComponent(enquiryId)}&affilPropertyId=${encodeURIComponent(propertyId)}`:"/app"}});if(error||!data?.callbackUrl)throw new Error("Could not securely connect your Affil Homes identity to LEXTRACK.");window.location.href=data.callbackUrl;}catch(e){setMessage(e instanceof Error?e.message:"The secure legal-services sign-in failed.");setBusy(false);}};
+ return <main className="mx-auto max-w-3xl space-y-6 px-4 py-10"><header className="space-y-3"><span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary"><LuShieldCheck/> Legal services</span><h1 className="text-3xl font-bold">My Property Verification</h1><p className="text-muted">Continue with your Affil Homes account to view verification cases and request legal review when an eligible linked transaction exists.</p></header>
+ {propertyId&&enquiryId&&<section className="rounded-2xl border border-border bg-card p-5"><h2 className="font-semibold">Property chat request</h2><p className="mt-2 text-sm text-muted">The property and inquiry references came from this chat. LEXTRACK will verify that they match your Affil account and an existing sale transaction before creating a legal request. If Affil Homes has no linked transaction, the request cannot proceed.</p></section>}
+ <section className="space-y-4 rounded-2xl border border-border bg-card p-6"><h2 className="text-xl font-semibold">Continue with your Affil Homes account</h2><p className="text-sm leading-6">LEXTRACK uses the same Affil Homes account and Supabase identity. Continuing opens your legal workspace without creating another buyer or seller account.</p><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1"/><span>I consent to using my shared Affil Homes identity and validating this inquiry, property, and any existing linked transaction with LEXTRACK.</span></label><Button type="button" disabled={!consent||busy} isLoading={busy} onClick={()=>void continueToLegalServices()}>Continue securely to LEXTRACK</Button><p className="text-xs leading-5 text-muted">A listing owner is not automatically treated as the legal seller. Seller identity remains unverified until an authoritative source confirms it.</p>{message&&<p role="alert" className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-700">{message}</p>}</section></main>;
+}
+
+export default function MyPropertyVerificationPage() {
+ return <Suspense fallback={<main className="mx-auto max-w-3xl px-4 py-10"><p className="text-sm text-muted">Loading property verification…</p></main>}><MyPropertyVerificationContent/></Suspense>;
+}

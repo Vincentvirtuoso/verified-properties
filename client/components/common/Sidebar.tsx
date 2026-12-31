@@ -24,6 +24,7 @@ import {
   LuCircleAlert,
   LuRotateCw,
   LuSparkles,
+  LuShieldCheck,
 } from "react-icons/lu";
 import { useBannerHeightContext } from "@/contexts/BannerHeightContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -62,6 +63,7 @@ function getRoleLinks(
     return [
       { href: "/", label: "Home", icon: <LuHouse /> },
       { href: "/properties", label: "Search Properties", icon: <LuSearch /> },
+    { href: "/my-property-verification", label: "My Property Verification", icon: <LuShieldCheck /> },
       { href: "/support", label: "Support", icon: <LuCircleHelp /> },
     ];
   }
@@ -76,6 +78,7 @@ function getRoleLinks(
   const commonExplore: SidebarLink[] = [
     { href: "/", label: "Home", icon: <LuHouse /> },
     { href: "/properties", label: "Search Properties", icon: <LuSearch /> },
+    { href: "/my-property-verification", label: "My Property Verification", icon: <LuShieldCheck /> },
   ];
 
   const commonJv: SidebarLink[] = [
@@ -598,41 +601,35 @@ export const Sidebar = ({
   const router = useRouter();
   const { bannerHeight } = useBannerHeightContext();
   const { user, logout, isLoading, authError } = useAuth();
-  const [summary, setSummary] = useState<RoleLinkData>({});
-  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryState, setSummaryState] = useState<{ userId: string; summary: RoleLinkData } | null>(null);
 
   useEffect(() => {
-    if (externalLinks || !user?._id) {
-      setSummary({});
-      setSummaryLoading(false);
-      return;
-    }
+    if (externalLinks || !user?._id) return;
 
+    const userId = user._id;
     const controller = new AbortController();
-    setSummaryLoading(true);
-
     fetch("/api/summary", { signal: controller.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<RoleLinkData>) : null))
-      .then((d) => {
-        if (d) setSummary(d);
+      .then((response) => (response.ok ? (response.json() as Promise<RoleLinkData>) : null))
+      .then((data) => {
+        if (!controller.signal.aborted) setSummaryState({ userId, summary: data ?? {} });
       })
-      .catch((e) => {
-        if (e?.name !== "AbortError") {
-          console.error("[Sidebar] failed to load summary:", e);
+      .catch((error) => {
+        if (error?.name !== "AbortError") {
+          console.error("[Sidebar] failed to load summary:", error);
+          if (!controller.signal.aborted) setSummaryState({ userId, summary: {} });
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setSummaryLoading(false);
       });
 
     return () => controller.abort();
   }, [externalLinks, user?._id, user?.activeRole, pathname]);
-
+  const currentSummary = useMemo(
+    () => summaryState && summaryState.userId === user?._id ? summaryState.summary : {},
+    [summaryState, user?._id],
+  );
+  const summaryLoading = Boolean(user?._id && !externalLinks && summaryState?.userId !== user._id);
   const activeLinks = useMemo(
-    () =>
-      externalLinks ??
-      getRoleLinks(user?.activeRole, { ...summary, isLoading: summaryLoading }),
-    [externalLinks, user?.activeRole, summary, summaryLoading],
+    () => externalLinks ?? getRoleLinks(user?.activeRole, { ...currentSummary, isLoading: summaryLoading }),
+    [externalLinks, user?.activeRole, currentSummary, summaryLoading],
   );
 
   const handleLogout = async () => {
@@ -661,7 +658,6 @@ export const Sidebar = ({
         {isLoading ? (
           <SidebarSkeleton
             collapsed={collapsed}
-            variant={variant}
             position={position}
           />
         ) : (
@@ -716,7 +712,7 @@ export const Sidebar = ({
             style={{ paddingTop: bannerHeight }}
           >
             {isLoading ? (
-              <SidebarSkeleton variant="overlay" position={position} />
+              <SidebarSkeleton position={position} />
             ) : (
               <>
                 <div className="flex items-center justify-between p-4">
@@ -751,11 +747,9 @@ export const Sidebar = ({
 
 function SidebarSkeleton({
   collapsed = false,
-  variant = "overlay",
   position = "left",
 }: {
   collapsed?: boolean;
-  variant?: "persistent" | "overlay" | "collapsible";
   position?: "left" | "right";
 }) {
   const isLeft = position === "left";

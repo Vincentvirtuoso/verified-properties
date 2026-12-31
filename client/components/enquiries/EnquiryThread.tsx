@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   LuArrowLeft,
   LuChevronDown,
@@ -143,6 +144,7 @@ export function EnquiryThread({
   onChanged,
   readOnly = false,
 }: EnquiryThreadProps) {
+  const router = useRouter();
   const { user } = useAuth();
   const userId = user?._id;
   const [events, setEvents] = useState<ThreadEvent[]>(enquiry.events);
@@ -150,17 +152,16 @@ export function EnquiryThread({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [realtimeOnline, setRealtimeOnline] = useState<boolean | null>(null);
-  const [stage, setStage] = useState<EnquiryStage>(enquiry.stage);
+  const [stageOverride, setStageOverride] = useState<{ enquiryId: string; sourceStage: EnquiryStage; value: EnquiryStage } | null>(null);
+  const stage = stageOverride?.enquiryId === enquiry.id && stageOverride.sourceStage === enquiry.stage
+    ? stageOverride.value
+    : enquiry.stage;
   const [callRow, setCallRow] = useState<EnquiryCallRow | null>(null);
 
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
 
   const isClosed =
     enquiry.status === "cancelled" || enquiry.status === "deal_closed";
-
-  useEffect(() => {
-    setStage(enquiry.stage);
-  }, [enquiry.stage]);
 
   const loadCall = useCallback(
     () =>
@@ -284,12 +285,12 @@ export function EnquiryThread({
 
   const handleStage = async (next: EnquiryStage) => {
     const prev = stage;
-    setStage(next);
+    setStageOverride({ enquiryId: enquiry.id, sourceStage: enquiry.stage, value: next });
     try {
       await updateEnquiryStage(enquiry.id, next);
       onChanged?.();
     } catch {
-      setStage(prev);
+      setStageOverride({ enquiryId: enquiry.id, sourceStage: enquiry.stage, value: prev });
       setError("Couldn't update the stage.");
     }
   };
@@ -333,6 +334,13 @@ export function EnquiryThread({
             </p>
           </div>
 
+          {!isAgentSide && <button
+            type="button"
+            onClick={() => router.push("/my-property-verification?propertyId="+encodeURIComponent(enquiry.propertyId)+"&enquiryId="+encodeURIComponent(enquiry.id))}
+            className="shrink-0 rounded-full border border-primary/30 px-3 py-2 text-[11px] font-semibold text-primary hover:bg-primary/5"
+          >
+            Create Document Verification Request
+          </button>}
           {isAgentSide && !isClosed && !readOnly ? (
             <Select
               options={STAGES.map((stage) => ({ value: stage, label: stage }))}

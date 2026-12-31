@@ -3,6 +3,12 @@ verify_jwt = false
 [functions.submit-company-registration]
 verify_jwt = true
 
+[functions.lextrack-legal-request-context]
+verify_jwt = false
+
+[functions.lextrack-case-context]
+verify_jwt = false
+
 [auth.email]
 enable_confirmations = true
 max_frequency = "1m"
@@ -12,3 +18,9 @@ otp_expiry = 3600
 [auth.email.template.confirmation]
 subject = "Verify your Affilhomes email"
 content_path = "./supabase/templates/confirmation.html"
+
+[functions.start-lextrack-link]
+verify_jwt = true
+
+[functions.confirm-lextrack-link]
+verify_jwt = true
